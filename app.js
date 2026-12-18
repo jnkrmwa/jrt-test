@@ -1361,7 +1361,7 @@
 
   function showTaskForm(r, t) {
     view.innerHTML = `<h1>${t ? 'Edit task' : 'New task'} · ${towerName(r.tower)}</h1><div class="card">
-      <label for="kT">What needs to be done</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="e.g. Build a shed for the generator">
+      <label for="kT">What needs to be done</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="e.g. Diesel for generator">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       <label for="kA">Related to (optional)</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       <label for="kDue">Due date (optional)</label><input id="kDue" type="date" value="${esc(t ? t.due : '')}">
@@ -1384,7 +1384,7 @@
   function showTaskDone(r, t) {
     const canLog = r.canManage && t.assetId;
     view.innerHTML = `<h1>✅ Mark done</h1><div class="card"><b>${esc(t.title)}</b>
-      <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. Shed built by Ravi contractor, ₹18,000 - bill given to the treasurer"></textarea>
+      <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. 50 L diesel bought, ₹4,600 - bill given to the treasurer"></textarea>
       ${canLog ? `<label class="check"><input type="checkbox" id="dL" checked> Also add it to the building log of ${esc(t.asset)} as
         <select id="dK" style="width:auto;display:inline-block"><option value="repair">🛠️ Repair</option><option value="service">🔧 Service</option><option value="note">📝 Note</option></select></label>` : ''}
       <div class="err" id="dErr"></div>
