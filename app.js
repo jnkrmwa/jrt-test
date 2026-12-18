@@ -459,7 +459,8 @@
   }
 
   // add a new expense, or edit one (x = an entry from the list: waiting for approval, or added - admins only)
-  async function showAddExpense(tower, x) {
+  async function showAddExpense(tower, x, pre) {     // pre: prefill a new expense (from the Building log)
+    pre = (!x && pre) || {};
     $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'expenses'));
     view.innerHTML = '<div class="spinner">Loading…</div>';
     let f;
@@ -474,11 +475,11 @@
       ${x && x.status === 'added' ? `<div class="card muted">✏️ This corrects row ${esc(x.row)} in the ${towerName(f.tower)} expenses sheet.</div>` : ''}
       <div class="card">
         <label for="xDate">Date the money was spent</label>
-        <input id="xDate" type="date" max="${esc(f.today)}" value="${esc(x ? x.iso : f.today)}">
+        <input id="xDate" type="date" max="${esc(f.today)}" value="${esc(x ? x.iso : (pre.iso && pre.iso <= f.today ? pre.iso : f.today))}">
         <label for="xDesc">What was it for?</label>
-        <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : '')}">
+        <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : (pre.description || ''))}">
         <label for="xAmt">Amount (₹)</label>
-        <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : '')}">
+        <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : (pre.amount || ''))}">
         <label for="xPaid">Paid by</label>
         ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x ? x.paidBy : myPayer(f.paidBy))).join('')}</select>`
                           : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : (me.name || ''))}">`}
@@ -486,7 +487,7 @@
           <select id="xRatio"><option value="">Only ${towerName(f.tower)}</option>${f.ratios.map(v => opt(v, x && x.ratio)).join('')}</select>
           <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
         <label for="xNote">Note (optional)</label>
-        <textarea id="xNote" maxlength="200">${esc(x ? x.note : '')}</textarea>
+        <textarea id="xNote" maxlength="200">${esc(x ? x.note : (pre.note || ''))}</textarea>
         <label for="xFile">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
         <input id="xFile" type="file" accept="image/*,application/pdf">
         <div id="xPrev"></div>
@@ -1512,7 +1513,7 @@
         <div class="muted" style="font-size:13px">${esc(e.when)}${e.litres ? ' · ' + e.litres + ' L' : ''}${e.doneBy ? ' · by ' + esc(e.doneBy) : ''}</div>
         ${e.notes ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(e.notes)}</div>` : ''}
         <div class="row" style="margin-top:4px"><span class="hint" style="margin:0">Written by ${esc(e.byName || e.by)}${e.edited ? ' · edited' : ''}</span>
-          ${e.canEdit ? `<span><button class="btn small secondary" data-bedit="${esc(e.id)}">✏️</button> <button class="btn small secondary" data-bdel="${esc(e.id)}">🗑️</button></span>` : ''}</div>
+          ${e.canEdit ? `<span>${e.cost && me.canAddExpense ? `<button class="btn small secondary" data-bexp="${esc(e.id)}" title="Send as an expense for approval">🧾</button> ` : ''}<button class="btn small secondary" data-bedit="${esc(e.id)}">✏️</button> <button class="btn small secondary" data-bdel="${esc(e.id)}">🗑️</button></span>` : ''}</div>
       </div>`;
     const byMonth = (list, withAsset) => { let month = ''; return list.map(e =>
       (e.month !== month ? `<div class="bmonth">${esc(month = e.month)}</div>` : '') + entryHtml(e, withAsset)).join(''); };
@@ -1552,6 +1553,8 @@
     if ($('#bAdd')) $('#bAdd').onclick = () => { bldAsset = ''; showBuildingForm(r, null); };
     const byId = {}; r.entries.forEach(e => { byId[e.id] = e; });
     view.querySelectorAll('[data-bedit]').forEach(b => b.onclick = () => showBuildingForm(r, byId[b.dataset.bedit]));
+    view.querySelectorAll('[data-bexp]').forEach(b => b.onclick = () => { const e = byId[b.dataset.bexp];
+      showAddExpense(r.tower, null, bldExpensePre(r, e.assetId, e.kind, e.iso, e.cost, e.notes, e.doneBy)); });
     view.querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => {
       if (!confirm('Delete this log entry?')) return;
       b.disabled = true;
@@ -1584,6 +1587,23 @@
     if ($('#baAdd')) $('#baAdd').onclick = () => run({ op: 'add', icon: $('#baIcon').value.trim(), name: $('#baName').value.trim(), interval: $('#baInt').value }, $('#baAdd'), 'Added ✅');
   }
 
+  // a log entry with a cost -> the normal Add expense form (approval, receipt, WhatsApp), filled in
+  function bldExpensePre(r, assetId, kind, date, cost, notes, doneBy) {
+    const c = r.cards.find(a => a.id === assetId) || {};
+    const what = (r.kinds[kind] || '').replace(/^\S+\s/, '');
+    return { iso: String(date || '').slice(0, 10), amount: cost, description: ((c.name || 'Building') + ' - ' + what + (doneBy ? ' (' + doneBy + ')' : '')).slice(0, 150),
+             note: String(notes || '').slice(0, 200) };
+  }
+  function offerExpense(r, assetId, kind, date, cost, notes, doneBy) {
+    const pre = bldExpensePre(r, assetId, kind, date, cost, notes, doneBy);
+    view.innerHTML = `<h1>✅ Added to the log</h1><div class="card">
+      <p style="margin-top:0">This entry has a cost of <b>${rupees(cost)}</b>. If the association paid for it, send it to the expenses for approval too - the form opens filled in (add the bill photo there).</p>
+      <div class="muted" style="margin-bottom:10px">📝 ${esc(pre.description)}</div>
+      <div class="actions"><button class="btn" id="oYes">🧾 Add as expense</button><button class="btn secondary" id="oNo">No, only the log</button></div></div>`;
+    $('#oYes').onclick = () => showAddExpense(r.tower, null, pre);
+    $('#oNo').onclick = () => show('building');
+  }
+
   function showBuildingForm(r, x) {
     const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     let kind = x ? x.kind : 'service';
@@ -1609,7 +1629,10 @@
       try {
         await api('buildingLogSave', { tower: r.tower, id: x ? x.id : '', assetId: $('#fA').value, kind, date: $('#fD').value,
           litres: kind === 'diesel' ? $('#fL').value : '', cost: $('#fC').value, doneBy: $('#fB').value, notes: $('#fN').value });
-        toast(x ? 'Saved ✅' : 'Added to the log ✅'); show('building');
+        toast(x ? 'Saved ✅' : 'Added to the log ✅');
+        const cost = Number($('#fC').value) || 0;
+        if (!x && cost > 0 && me.canAddExpense) return offerExpense(r, $('#fA').value, kind, $('#fD').value, cost, $('#fN').value, $('#fB').value);
+        show('building');
       } catch (e) { $('#fErr').textContent = e.message; b.disabled = false; }
     };
   }
