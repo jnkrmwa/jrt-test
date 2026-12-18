@@ -144,7 +144,7 @@
     expTower = me.tower;
     setTheme(me.tower);
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
-    $('#tabs [data-tab="dues"]').hidden = !(me.canApproveExpense && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
+    $('#tabs [data-tab="dues"]').hidden = !((me.groups || []).includes('Association') && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
@@ -332,7 +332,7 @@
     reqById = {};
     if (q) q.pending.concat(q.recent).forEach(x => { reqById[x.id] = x; });
     const reqHtml = !q ? '' : `
-      ${q.pending.length ? `<h2>${admin ? 'Waiting for your approval' : 'Sent for approval'} (${q.pending.length})</h2>
+      ${q.pending.length ? `<h2>${q.approver ? 'Waiting for your approval' : admin ? 'Waiting for approval' : 'Sent for approval'} (${q.pending.length})</h2>
         <div class="card list">${q.pending.map(x => reqCard(x, admin, true)).join('')}</div>` : ''}
       ${q.recent.length ? `<details class="card"><summary><b>${admin ? 'Recent app entries' : 'My entries'}</b> (${q.recent.length})</summary>
         <div class="list">${q.recent.map(x => reqCard(x, admin, false)).join('')}</div></details>` : ''}`;
@@ -484,7 +484,7 @@
         <div id="xPrev"></div>
         <button class="btn" id="xSave">${saveLabel}</button>
         <div class="err" id="err"></div>
-        ${f.needsApproval && !x ? '<p class="hint">Another admin or association member approves it first; you get a message when it is approved.</p>' : ''}
+        ${f.needsApproval && !x ? '<p class="hint">An Association member (or a Committee Member, up to ₹2,000) approves it first; you get a message when it is approved.</p>' : ''}
       </div>
       <button class="btn secondary" id="xBack">Cancel</button>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
@@ -739,7 +739,7 @@
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
           <td class="c">${m.isSecurity ? '👮' : ''}${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 committee member (approves expenses up to ₹2,000) · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -768,11 +768,11 @@
         Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
         Setup row (or disable the login below).</div></div>` : `<div class="card">
         <b>Role</b>
-        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
-        <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower</label>
+        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Committee Member - can approve expenses of their tower up to ₹2,000</label>
+        <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower (any amount)</label>
         <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
         <label class="check"><input type="checkbox" id="gTemple" ${m.temple ? 'checked' : ''}> 🛕 Temple - can add Saibaba Temple fund entries</label>
-        <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
+        <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - members, notices, both towers (approving expenses needs Association or Committee Member)</label>
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
         <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
       </div>`}
@@ -1127,7 +1127,7 @@
     if (p === 'denied') { box.innerHTML = '<div class="card muted">🔕 Popups are blocked for this app. To allow: phone Settings → Apps → Chrome (or JRT) → Notifications.</div>'; return; }
     box.innerHTML = on
       ? '<div class="card row"><span>🔔 Popups are on for this phone</span><button class="btn secondary small" id="pushBtn">Turn off</button></div>'
-      : '<div class="card center"><p style="margin-top:0">Get a popup on this phone for new notices' + (me.isAdmin || me.canAddExpense ? ' and expense approvals' : '') + '.</p>' +
+      : '<div class="card center"><p style="margin-top:0">Get a popup on this phone for new notices' + (me.canAddExpense ? ' and expense updates' : '') + '.</p>' +
         '<button class="btn" id="pushBtn">🔔 Turn on notifications</button>' +
         (pushErr ? `<div class="err" style="margin-top:8px">Could not turn on: ${esc(pushErr)}</div>` : '') + '</div>';
     $('#pushBtn').onclick = async () => {
