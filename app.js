@@ -626,7 +626,7 @@
   // bank vs JRT books (Association of the tower + admins only - the server sends it only to them)
   function reconCard(x) {
     if (!x) return '';
-    const n = v => (v === null || v === undefined ? '–' : rupees(Math.round(v * 100) / 100));
+    const n = v => (v === null || v === undefined ? '–' : '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const ok = x.difference !== null && Math.abs(x.difference) < 1;
     return `<div class="card ledger-card" style="border-left:4px solid ${ok ? 'var(--ok)' : 'var(--bad)'}">
       <div class="row ledger-title"><b>🏦 Bank vs JRT accounts</b>${ok ? '<span class="chip ok">✅ Matched</span>' : '<span class="chip bad">⚠️ Difference</span>'}</div>
