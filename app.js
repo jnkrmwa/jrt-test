@@ -917,9 +917,9 @@
       </div>
       <h2>Last lines in the statement</h2>
       ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
-        <thead><tr><th class="c" title="Processed">Proc.</th><th class="d">Date</th><th>Flat No</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
-        <tbody>${st.rows.map(r => `<tr><td class="c">${r.done ? '✅' : ''}</td><td class="d">${esc(r.date)}</td>
-          <td style="white-space:nowrap">${esc(r.flat)}</td>
+        <thead><tr><th class="c" title="Processed">Proc.</th><th>Flat No</th><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${st.rows.map(r => `<tr><td class="c">${r.done ? '✅' : ''}</td><td style="white-space:nowrap">${esc(r.flat)}</td>
+          <td class="d">${esc(r.date)}</td>
           <td>${esc(r.desc)}</td>
           <td class="n">${r.debit ? Math.round(r.debit).toLocaleString('en-IN') : ''}</td>
           <td class="n">${r.credit ? Math.round(r.credit).toLocaleString('en-IN') : ''}</td>
