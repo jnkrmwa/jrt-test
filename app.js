@@ -1254,6 +1254,11 @@
     const pref = r.pref;
     view.innerHTML = `
       <h1>Gate · Flat ${esc(r.flat)}</h1>
+      ${(r.asks || []).map(a => `<div class="card" style="border-left:5px solid var(--warn)">
+        <div class="row"><b>🛵 ${esc(a.company)} delivery at the gate</b><span class="muted">${esc(a.time)}</span></div>
+        <div class="muted">The guard is waiting for your answer.</div>
+        <div class="actions">${Object.entries(r.replies).map(([k, l]) =>
+          `<button class="btn small ${k === 'up' ? 'ok' : k === 'back' ? 'bad' : ''}" data-reply="${esc(k)}" data-ask="${esc(a.id)}">${esc(l)}</button>`).join('')}</div></div>`).join('')}
       ${r.parcels.length ? `<h2>📦 Parcels at the gate (${r.parcels.length})</h2><div class="card list">${r.parcels.map(p => `
         <div class="item row"><div>${gateLine(p)}</div><button class="btn small" data-col="${esc(p.id)}">Collected</button></div>`).join('')}</div>` : ''}
       <div class="card"><b>🎫 Invite a visitor</b>
@@ -1279,6 +1284,7 @@
       ${r.log.length ? `<div class="card list">${r.log.map(x => `<div class="item">${gateLine(x)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
     const run = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (msg) toast(msg); show('gate'); } catch (e) { toast(e.message); b.disabled = false; } };
     $('#newPass').onclick = () => showNewPass();
+    view.querySelectorAll('[data-reply]').forEach(b => b.onclick = () => run(b, () => api('gateReply', { id: b.dataset.ask, answer: b.dataset.reply }), 'Told the gate ✅'));
     view.querySelectorAll('[data-col]').forEach(b => b.onclick = () => run(b, () => api('gateCollected', { id: b.dataset.col }), 'Marked collected ✅'));
     view.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => run(b, () => api('gateExpect', { minutes: Number(b.dataset.exp) }), 'The gate knows ✅'));
     if ($('#expOff')) $('#expOff').onclick = () => run($('#expOff'), () => api('gateExpect', { minutes: 0 }));
@@ -1506,6 +1512,7 @@
         const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
         $('#res').innerHTML = `<div class="card">
           <div><b>${esc(f.flat)}</b> · ${esc(f.name)}</div>${advice}
+          ${del && me.gateAsk ? `<button class="btn" id="ask" style="margin-top:10px">🔔 Ask resident (popup)</button><div id="askRes"></div>` : ''}
           <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small secondary" data-call href="tel:${esc(c.tel)}">📞 ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
             : '<span class="muted">No phone number in Setup</span>'}</div>
           <div class="actions" style="margin-top:14px">${del
@@ -1514,10 +1521,39 @@
             : [['allowed', 'ok', '✅ Let in'], ['denied', 'bad', '⛔ Not allowed'], ['noanswer', '', '📵 No answer']].map(([a, c, l]) =>
                 `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div></div>`;
         $('#res').querySelectorAll('[data-call]').forEach(a => a.addEventListener('click', () => { called = true; }));
+        // ask the resident: popup with Send up / Leave at gate; this screen shows the answer as soon as it comes
+        let askId = '';
+        if ($('#ask')) $('#ask').onclick = async () => {
+          const b = $('#ask'); b.disabled = true;
+          try {
+            const a = await api('gateAsk', { guard: guardName(), flat: f.flat, company });
+            askId = a.id; b.textContent = '🔔 Asked - waiting for the answer…';
+            $('#askRes').innerHTML = `<div class="gate-res call">⏳ Waiting for ${esc(f.flat)} to answer${a.phones ? ` (popup on ${a.phones} phone${a.phones > 1 ? 's' : ''})` : ''}…</div>
+              ${a.phones ? '' : '<div class="gate-res warn">⚠️ This flat has no app popups turned on - please call.</div>'}`;
+            const started = Date.now(), box = $('#askRes');
+            const poll = async () => {
+              if (!document.body.contains(box)) return;                      // guard left this screen
+              if (Date.now() - started > 5 * 60e3) { box.innerHTML = '<div class="gate-res warn">📵 No answer in 5 minutes - please call the flat.</div>'; return; }
+              try {
+                const s = await api('gateAskStatus', { id: askId });
+                if (s.reply) {
+                  const map = { up: ['ok', 'sent', 'SEND UP'], gate: ['warn', 'kept', 'LEAVE AT GATE'], back: ['bad', 'denied', 'SEND BACK'] }[s.reply];
+                  box.innerHTML = `<div class="gate-res ${map[0]}" style="font-size:20px">Resident says: <b>${map[2]}</b> <span class="muted">(${esc(s.at)})</span></div>`;
+                  b.textContent = '✅ Answer received';
+                  $('#res').querySelectorAll('[data-act]').forEach(x => { x.style.outline = x.dataset.act === map[1] ? '3px solid #f59e0b' : ''; });
+                  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+                  return;
+                }
+              } catch (e) { /* network hiccup: try again */ }
+              setTimeout(poll, 3000);
+            };
+            setTimeout(poll, 3000);
+          } catch (e) { toast(e.message); b.disabled = false; }
+        };
         $('#res').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
           b.disabled = true;
           try {
-            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, result: b.dataset.act, called });
+            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, result: b.dataset.act, called, askId });
             else await api('gateWalkin', { guard: guardName(), flat: f.flat, name: $('#nm').value, outcome: b.dataset.act, called });
             toast('Saved ✅ - the flat is told'); guardHome();
           } catch (e) { toast(e.message); b.disabled = false; }
