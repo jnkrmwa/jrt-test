@@ -239,9 +239,10 @@
   // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
   function duesCard(d) {
     if (!d || !d.known) return '';
-    if (!d.items.length) return '<div class="card row"><span>✅ No pending dues</span><span class="muted">Thank you!</span></div>';
+    const flat = `<div class="muted" style="font-size:12px">Flat ${esc(me.flat || '')}</div>`;
+    if (!d.items.length) return `<div class="card row"><span>✅ No pending dues${flat}</span><span class="muted">Thank you!</span></div>`;
     return `<div class="card" style="border-left:4px solid var(--bad)">
-      <div class="row"><b>⚠️ Pending dues</b><span class="amt out">${rupees(d.total)}</span></div>
+      <div class="row"><div><b>⚠️ Pending dues</b>${flat}</div><span class="amt out">${rupees(d.total)}</span></div>
       ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
         <span>${rupees(x.amount)}</span></div>`).join('')}
       <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
