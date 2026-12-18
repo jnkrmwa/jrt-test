@@ -981,7 +981,8 @@
       <div class="card">
         <label for="nTower">For</label><select id="nTower">${opts}</select>
         <label for="nTitle">Title</label><input id="nTitle" maxlength="80" placeholder="e.g. Water supply stopped on Sunday" value="${esc(n ? n.title : '')}">
-        <label for="nText">Message</label><textarea id="nText" maxlength="1500" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
+        <label for="nText">Message</label><textarea id="nText" maxlength="4000" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
+        <div class="hint" id="nCount" style="text-align:right"></div>
         <label class="check"><input type="checkbox" id="nWa"> 📲 Also send on WhatsApp to the tower group</label>
         <div class="hint" id="nWaHint"></div>
         <button class="btn" id="nSave">${n ? 'Save changes' : 'Post notice'}</button>
@@ -993,6 +994,9 @@
       : ({ ALL: 'Goes to both tower groups.', T1: 'Goes to the Tower 1 group.', T2: 'Goes to the Tower 2 group.' }[$('#nTower').value]); };
     hint(); $('#nTower').onchange = hint;
     $('#nBack').onclick = () => show('admin');
+    const nCount = () => { const l = $('#nText').value.length;          // emojis count as 2 (same as the server check)
+      $('#nCount').textContent = l.toLocaleString('en-IN') + ' / 4,000' + (l >= 4000 ? ' – limit reached, the rest was cut' : ''); };
+    $('#nText').oninput = nCount; nCount();
     $('#nSave').onclick = async () => {
       const b = $('#nSave'); $('#err').textContent = '';
       const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, whatsapp: $('#nWa').checked };
