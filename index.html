@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="robots" content="noindex, nofollow">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3864">
+  <title>JRT App</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css?v=202612181544">
+</head>
+<body>
+  <header id="topbar" hidden>
+    <div class="brand">JRT<span id="pageTitle"></span></div>
+    <span id="modeBadge" class="badge" hidden>MOCK</span>
+    <div class="who"><div id="whoName"></div><div id="whoFlat"></div></div>
+    <button id="logoutBtn" class="link">Log out</button>
+  </header>
+
+  <main id="view"></main>
+
+  <nav id="tabs" hidden>
+    <button data-tab="home" class="active"><span>🏠</span>Home</button>
+    <button data-tab="payments"><span>💳</span>MyPayments</button>
+    <button data-tab="grid"><span>✅</span>Maintenance</button>
+    <button data-tab="balance"><span>📒</span>Balance sheet</button>
+    <button data-tab="expenses"><span>🧾</span>Expenses</button>
+    <button data-tab="notices"><span>📢</span>Notices</button>
+    <button data-tab="gate"><span>🚪</span>Gate</button>
+    <button data-tab="temple"><span>🛕</span>Temple</button>
+    <button data-tab="bank" hidden><span>🏦</span>Bank</button>
+    <button data-tab="dues" hidden><span>💰</span>Dues</button>
+    <button data-tab="admin" hidden><span>🛠️</span>Admin</button>
+  </nav>
+
+  <div id="toast" hidden></div>
+  <script src="config.js?v=202612181544"></script>
+  <script src="app.js?v=202612181544"></script>
+</body>
+</html>

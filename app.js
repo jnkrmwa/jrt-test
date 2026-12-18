@@ -1,0 +1,1414 @@
+// JRT App - installable web app. Talks to the Apps Script API (config.js). Keeps only a session token, never the password.
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const view = $('#view');
+  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  // storage names: the main app keeps its jrt_ names; a test copy (config.js JRT_INSTANCE, e.g. 'prodtest') gets
+  // its own, so both on the same site never share a login
+  const K = n => 'jrt_' + (window.JRT_INSTANCE ? window.JRT_INSTANCE + '_' : '') + n;
+  const token = () => localStorage.getItem(K('token')) || '';
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+
+  async function api(action, data) {
+    if (!window.JRT_API_URL) throw new Error('App is not configured yet');
+    const res = await fetch(window.JRT_API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action, token: token() }, data || {})),
+    });
+    // Google sometimes answers with an HTML error page (e.g. right after a new version is published)
+    const text = await res.text();
+    let j;
+    try { j = JSON.parse(text); } catch (e) {
+      throw new Error('The server did not answer properly. Please check the list - your change may already be saved - then try again.');
+    }
+    if (!j.ok) {
+      if (j.error === 'LOGIN') { logoutLocal(); throw new Error('Please log in again'); }
+      throw new Error(j.error || 'Something went wrong');
+    }
+    return j.data;
+  }
+
+  // ---------------------------------------------------------------- login screens
+  function showLogin(msg) {
+    $('#topbar').hidden = true; $('#tabs').hidden = true;
+    view.innerHTML = `
+      <div class="login-logo">🏢</div>
+      <h1 class="center">Janaki Rama Towers</h1>
+      <div class="card">
+        <label for="lid">Flat code</label>
+        <input id="lid" placeholder="T1-101" autocapitalize="characters" autocomplete="username" value="${esc(localStorage.getItem(K('last')) || '')}">
+        <label for="pwd">Password</label>
+        <input id="pwd" type="password" autocomplete="current-password">
+        <button class="btn" id="go">Log in</button>
+        <div class="err" id="err">${esc(msg || '')}</div>
+      </div>
+      <div class="card">
+        <p class="muted">New here, or forgot your password?</p>
+        <button class="btn secondary" id="first">📲 Get a code on WhatsApp</button>
+      </div>
+      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.<br>Tenants: add -T, for example T1-101-T.</p>
+      <div id="installBox"></div>`;
+    renderInstall();
+    $('#go').onclick = async () => {
+      const b = $('#go'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const r = await api('login', { loginId: $('#lid').value, password: $('#pwd').value });
+        signedIn(r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+    $('#pwd').onkeydown = e => { if (e.key === 'Enter') $('#go').click(); };
+    $('#first').onclick = () => showRequestCode($('#lid').value);
+  }
+
+  function showRequestCode(prefill) {
+    view.innerHTML = `
+      <h1>Set your password</h1>
+      <div class="card">
+        <p class="muted">We will send a 6-digit code on WhatsApp to the mobile number registered for your flat.</p>
+        <label for="lid">Flat code</label>
+        <input id="lid" placeholder="T1-101" autocapitalize="characters" value="${esc(prefill || '')}">
+        <button class="btn" id="send">Send code</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back to log in</button>`;
+    $('#back').onclick = () => showLogin();
+    $('#send').onclick = async () => {
+      const b = $('#send'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const r = await api('requestCode', { loginId: $('#lid').value });
+        showSetPassword($('#lid').value, r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+  }
+
+  function showSetPassword(loginId, info) {
+    view.innerHTML = `
+      <h1>Enter the code</h1>
+      <div class="card">
+        <p class="muted">Code sent on WhatsApp to ${esc(info.sentTo)}. It is valid for ${esc(info.minutes)} minutes.</p>
+        <label for="code">6-digit code</label>
+        <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="p1">New password (at least 6 characters)</label>
+        <input id="p1" type="password" autocomplete="new-password">
+        <label for="p2">Repeat new password</label>
+        <input id="p2" type="password" autocomplete="new-password">
+        <button class="btn" id="save">Save and log in</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = () => showRequestCode(loginId);
+    $('#save').onclick = async () => {
+      $('#err').textContent = '';
+      if ($('#p1').value !== $('#p2').value) { $('#err').textContent = 'The two passwords are not the same.'; return; }
+      const b = $('#save'); b.disabled = true;
+      try {
+        const r = await api('setPassword', { loginId, code: $('#code').value, password: $('#p1').value });
+        toast('Password saved ✅'); signedIn(r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+  }
+
+  function signedIn(r) {
+    localStorage.setItem(K('token'), r.token);
+    localStorage.setItem(K('last'), r.me.loginId);
+    me = r.me; startApp();
+  }
+
+  function logoutLocal() { localStorage.removeItem(K('token')); me = null; setTheme(''); }
+
+  // tower colours: T1 blue, T2 green. body = own tower (top bar, tabs, phone status bar); #view = tower shown
+  const THEME_COLOR = { T1: '#2962a8', T2: '#34654f' };
+  function setTheme(tower) {
+    if (tower) { document.body.dataset.tower = tower; view.dataset.tower = tower; }
+    else { delete document.body.dataset.tower; delete view.dataset.tower; }
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', THEME_COLOR[tower] || '#1f3864');
+  }
+
+  // ---------------------------------------------------------------- main app
+  function startApp() {
+    if (me.isSecurity) return startGuard();                 // gate phone: guard screens only
+    $('#topbar').hidden = false; $('#tabs').hidden = false;
+    $('#whoName').textContent = me.name || me.loginId;
+    $('#whoFlat').textContent = me.name ? me.loginId : '';
+    $('#modeBadge').hidden = me.mode !== 'mock' && !window.JRT_INSTANCE;
+    if (window.JRT_INSTANCE) $('#modeBadge').textContent = me.mode === 'prod' ? 'PROD TEST' : String(window.JRT_INSTANCE).toUpperCase();
+    expTower = me.tower;
+    setTheme(me.tower);
+    $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
+    $('#tabs [data-tab="dues"]').hidden = !(me.canApproveExpense && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
+    $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
+    // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
+    ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
+    $('#tabs [data-tab="gate"]').hidden = !me.gate;          // only once the server has the gate pass (me.gate)
+    const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
+    show([...(me.gate ? ['gate'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
+         && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    pushRefresh();
+  }
+
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+  $('#logoutBtn').onclick = async () => {
+    await pushOff();
+    try { await api('logout'); } catch (e) { /* ignore */ }
+    logoutLocal(); showLogin('Logged out.');
+  };
+
+  async function show(t) {
+    if (me && me.isSecurity) return startGuard();           // the gate login never sees member pages
+    if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
+    tab = t;
+    const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
+      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', bank: '🏦 Bank', dues: '💰 Dues', admin: '🛠️ Admin' };
+    $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    view.dataset.tower = ['grid', 'balance', 'expenses', 'admin'].includes(t) ? (expTower || me.tower) : me.tower;
+    try {
+      if (t === 'home') await renderHome();
+      if (t === 'payments') await renderPayments();
+      if (t === 'expenses') await renderExpenses();
+      if (t === 'grid') await renderGrid();
+      if (t === 'balance') await renderBalance();
+      if (t === 'admin') await renderAdmin();
+      if (t === 'dues') await renderAdminDues('');
+      if (t === 'bank') await renderBank();
+      if (t === 'notices') await renderNotices();
+      if (t === 'temple') await renderTemple();
+      if (t === 'gate') await renderGate();
+    } catch (e) {
+      if (!token()) return showLogin(e.message);
+      view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
+      $('#retry').onclick = () => show(t);
+    }
+  }
+
+  const statusChip = s => s === 'paid' ? '<span class="chip ok">✅ Paid</span>'
+    : s === 'pending' ? '<span class="chip warn">⏳ Pending</span>' : '<span class="chip">–</span>';
+
+  async function renderHome() {
+    const [pay, notices, dues, q] = await Promise.all([api('myPayments'), api('notices'), api('myDues').catch(() => null),
+      me.canApproveExpense ? api('expenseRequests', {}).catch(() => null) : null]);   // no tower = every tower I approve
+    // approvers: expenses waiting for MY decision (both towers for admins), with Approve / Reject right here
+    const waiting = q ? q.pending.filter(x => x.canDecide) : [];
+    waiting.forEach(x => { reqById[x.id] = x; });
+    setBadge('expenses', waiting.length);
+    const last = pay.payments[0];
+    view.innerHTML = `
+      <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
+      ${me.name ? `<p class="muted" style="margin-top:-10px">Flat ${esc(me.loginId)}</p>` : ''}
+      <div class="card"><div class="row"><div><div class="muted">This month's maintenance</div>
+        <div style="margin-top:6px">${statusChip(pay.thisMonth)}</div></div>
+        <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
+        <div class="muted">${last ? esc(last.date) : ''}</div></div></div></div>
+      ${waiting.length ? `<h2>🔔 Waiting for you (${waiting.length})</h2>
+        <div class="card list">${waiting.map(x => reqCard(x, true, true)).join('')}</div>` : ''}
+      ${duesCard(dues)}
+      <h2>My payments</h2>
+      ${payTable(pay.payments.slice(0, 12), '')}
+      ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
+      <h2>Latest notices</h2>
+      ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}
+      <div id="pushBox"></div>
+      <div id="installBox"></div>`;
+    if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+    bindRequestButtons(() => show('home'));
+    renderInstall();
+    renderPush();
+  }
+
+  // small count on a tab button (e.g. expenses waiting for my approval); 0 removes it
+  function setBadge(tabName, n) {
+    const b = $('#tabs [data-tab="' + tabName + '"]');
+    if (!b) return;
+    let el = b.querySelector('.badge');
+    if (!n) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('b'); el.className = 'badge'; b.appendChild(el); }
+    el.textContent = n > 9 ? '9+' : String(n);
+  }
+
+  // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
+  function duesCard(d) {
+    if (!d || !d.known) return '';
+    if (!d.items.length) return '<div class="card row"><span>✅ No pending dues</span><span class="muted">Thank you!</span></div>';
+    return `<div class="card" style="border-left:4px solid var(--bad)">
+      <div class="row"><b>⚠️ Pending dues</b><span class="amt out">${rupees(d.total)}</span></div>
+      ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
+        <span>${rupees(x.amount)}</span></div>`).join('')}
+      <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
+  }
+
+  // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
+  function payTable(list, title) {
+    if (!list.length) return '<div class="card muted">No payments found in the bank statement yet.</div>';
+    return `<div class="card ledger-card">
+      ${title ? `<div class="row ledger-title"><b>${title}</b><span class="muted">newest first</span></div>` : ''}
+      <div class="ledger-wrap"><table class="ledger pay">
+        <thead><tr><th class="d">Date</th><th>For month</th><th class="c">Mode</th><th class="n">Amount</th></tr></thead>
+        <tbody>${list.map(p => `<tr><td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(p.date) ? p.date.slice(0, 6) + " '" + p.date.slice(9) : p.date)}</td>
+          <td>${esc(p.month)}</td><td class="c">${esc(p.mode)}</td>
+          <td class="n">${Math.round(p.amount).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td class="d"></td><td colspan="2">Total (${list.length})</td>
+          <td class="n">${Math.round(list.reduce((a, p) => a + p.amount, 0)).toLocaleString('en-IN')}</td></tr></tfoot>
+      </table></div></div>`;
+  }
+
+  async function renderPayments() {
+    const pay = await api('myPayments');
+    view.innerHTML = `
+      <h1>My payments</h1>
+      <div class="card row"><div>This month</div>${statusChip(pay.thisMonth)}</div>
+      ${payTable(pay.payments, 'All payments')}
+      <p class="muted">Payments appear here once the bank statement is processed.</p>`;
+  }
+
+  const towerName = t => (t === 'T1' ? 'Tower 1' : 'Tower 2');
+  const towerSeg = cur => (me.towers.length > 1 ? `<div class="seg">${me.towers.map(t =>
+    `<button data-t="${t}" class="${t === cur ? 'on' : ''}">${towerName(t)}</button>`).join('')}</div>` : '');
+
+  const reqChip = s => ({ pending: '<span class="chip warn">⏳ Waiting approval</span>',
+    added: '<span class="chip ok">✅ Added</span>', rejected: '<span class="chip bad">❌ Rejected</span>',
+    cancelled: '<span class="chip">Withdrawn</span>' }[s] || `<span class="chip">${esc(s)}</span>`);
+
+  function reqCard(x, admin, pending) {
+    return `<div class="item">
+      <div class="row"><div>${esc(x.description)}</div><div class="amt">${rupees(x.amount)}</div></div>
+      <div class="row"><div class="muted">${esc(x.date)} · ${esc(x.paidBy)}${x.ratio ? ' · split ' + esc(x.ratio) : ''}${me.towers.length > 1 ? ' · ' + esc(towerName(x.tower)) : ''}</div>${reqChip(x.status)}</div>
+      ${admin ? `<div class="muted">By ${esc(x.byName || '')} ${esc(x.by)} on ${esc(x.created)}</div>` : ''}
+      ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}
+      ${x.reason ? `<div class="muted">Reason: ${esc(x.reason)}</div>` : ''}
+      <div class="actions">
+        ${x.hasReceipt ? `<button class="btn small secondary" data-receipt="${esc(x.id)}">🧾 Receipt</button>` : ''}
+        ${x.canDecide ? `<button class="btn small ok" data-approve="${esc(x.id)}">Approve</button>
+                              <button class="btn small bad" data-reject="${esc(x.id)}">Reject</button>` : ''}
+        ${x.canEdit ? `<button class="btn small secondary" data-edit="${esc(x.id)}">✏️ Edit</button>` : ''}
+        ${pending && x.mine ? `<button class="btn small secondary" data-cancel="${esc(x.id)}">Withdraw</button>` : ''}
+      </div></div>`;
+  }
+
+  async function renderExpenses() {
+    const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
+      (me.canAddExpense || me.canApproveExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
+    const seg = towerSeg(r.tower);
+    const admin = q && q.isAdmin;
+    reqById = {};
+    if (q) q.pending.concat(q.recent).forEach(x => { reqById[x.id] = x; });
+    const reqHtml = !q ? '' : `
+      ${q.pending.length ? `<h2>${admin ? 'Waiting for your approval' : 'Sent for approval'} (${q.pending.length})</h2>
+        <div class="card list">${q.pending.map(x => reqCard(x, admin, true)).join('')}</div>` : ''}
+      ${q.recent.length ? `<details class="card"><summary><b>${admin ? 'Recent app entries' : 'My entries'}</b> (${q.recent.length})</summary>
+        <div class="list">${q.recent.map(x => reqCard(x, admin, false)).join('')}</div></details>` : ''}`;
+    view.innerHTML = `
+      <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
+      ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
+      ${reqHtml}
+      ${r.expenses.length ? `<div class="card ledger-card">
+        <div class="row ledger-title"><b>All expenses</b><span class="muted">newest first</span></div>
+        <div class="ledger-wrap"><table class="ledger exp">
+          <thead><tr><th class="d">Date</th><th>Description</th><th>Paid by</th><th class="n">Amount</th><th class="s" title="Transferred">✓</th></tr></thead>
+          <tbody>${r.expenses.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
+            <td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))}</td>
+            <td>${esc(e.description)}${e.note ? `<div class="sub">📝 ${esc(e.note)}</div>` : ''}</td>
+            <td class="who">${esc(e.paidBy)}</td>
+            <td class="n">${Math.round(e.amount).toLocaleString('en-IN')}</td>
+            <td class="s">${e.transferred ? '<span class="in">✓</span>' : '⏳'}</td></tr>`).join('')}
+          </tbody>
+          ${r.pendingCount ? `<tfoot><tr><td class="d"></td><td colspan="2">⏳ Waiting for transfer (${r.pendingCount})</td>
+            <td class="n">${Math.round(r.pendingAmount).toLocaleString('en-IN')}</td><td></td></tr></tfoot>` : ''}
+        </table></div>
+        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · ⏳ = waiting for transfer</div>
+      </div>` : '<div class="card muted">No expenses.</div>'}`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
+    if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
+    bindRequestButtons(() => show('expenses'));
+  }
+
+  function bindRequestButtons(refresh) {
+    view.querySelectorAll('[data-receipt]').forEach(b => b.onclick = () => openReceipt(b.dataset.receipt, b));
+    view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const x = reqById[b.dataset.edit];
+      if (x) showAddExpense(x.tower, x);
+    });
+    view.querySelectorAll('[data-approve]').forEach(b => b.onclick = async () => {
+      const card = b.closest('.item');
+      if (!confirm('Approve this expense? It will be added to the expenses sheet.\n\n' + card.querySelector('.row').innerText)) return;
+      await decide(b, { id: b.dataset.approve, decision: 'approve' }, 'Approved and added ✅', refresh);
+    });
+    view.querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => {
+      const reason = prompt('Reason for rejecting (sent to the person who entered it):');
+      if (reason === null) return;
+      if (!reason.trim()) { toast('Please give a reason.'); return; }
+      await decide(b, { id: b.dataset.reject, decision: 'reject', reason }, 'Rejected', refresh);
+    });
+    view.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+      if (!confirm('Withdraw this expense?')) return;
+      b.disabled = true;
+      try { await api('cancelExpense', { id: b.dataset.cancel }); toast('Withdrawn'); refresh(); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  async function decide(b, data, okMsg, refresh) {
+    b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = true; });
+    try {
+      await api('decideExpense', data); toast(okMsg);
+      const el = $('#tabs [data-tab="expenses"] .badge');            // one fewer waiting for me
+      if (el) setBadge('expenses', Math.max(0, (parseInt(el.textContent, 10) || 1) - 1));
+      refresh();
+    }
+    catch (e) { toast(e.message); b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+  }
+
+  async function openReceipt(id, b) {
+    if (b) b.disabled = true;
+    try {
+      const r = await api('receipt', { id });
+      const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+      if (r.mime === 'application/pdf') { window.open(url, '_blank'); return; }
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `<button class="close" aria-label="Close">×</button><img alt="Receipt" src="${url}">`;
+      m.onclick = () => { m.remove(); URL.revokeObjectURL(url); };
+      document.body.appendChild(m);
+    } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+  }
+
+  // ---------------------------------------------------------------- add expense
+  // photos are shrunk on the phone (max 1600 px, JPEG) before upload: fast on mobile data, small in Drive
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const d = c.toDataURL('image/jpeg', 0.75);
+        resolve({ mime: 'image/jpeg', data: d.split(',')[1], preview: d });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Try a JPG/PNG photo.')); };
+      img.src = url;
+    });
+  }
+
+  function readPdf(file) {
+    return new Promise((resolve, reject) => {
+      if (file.size > 4 * 1024 * 1024) { reject(new Error('PDF is too large (max 4 MB).')); return; }
+      const fr = new FileReader();
+      fr.onload = () => resolve({ mime: 'application/pdf', data: String(fr.result).split(',')[1] });
+      fr.onerror = () => reject(new Error('The PDF could not be read.'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // 'Paid by' default for a new expense: the logged-in owner's name from the list (exact, else the list name that
+  // starts with the first name, e.g. 'Chandra107'); none found -> 'Choose…'. The member can still pick another name.
+  function myPayer(list) {
+    const n = String(me.name || '').trim().toLowerCase();
+    if (!n) return '';
+    const first = n.split(/\s+/)[0];
+    return list.find(v => v.trim().toLowerCase() === n) || list.find(v => { const w = v.trim().toLowerCase(); return w.startsWith(first) && !/[a-z]/.test(w.charAt(first.length)); }) || '';
+  }
+
+  // add a new expense, or edit one (x = an entry from the list: waiting for approval, or added - admins only)
+  async function showAddExpense(tower, x) {
+    $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'expenses'));
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    let f;
+    view.dataset.tower = tower;
+    try { f = await api('expenseForm', { tower }); }
+    catch (e) { view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div></div>`; return; }
+    let receipt = null;
+    const saveLabel = x ? 'Save changes' : (f.needsApproval ? 'Send for approval' : 'Add to expenses sheet');
+    const opt = (v, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`;
+    view.innerHTML = `
+      <h1>${x ? 'Edit expense' : 'Add expense'} · ${towerName(f.tower)}</h1>${x ? '' : towerSeg(f.tower)}
+      ${x && x.status === 'added' ? `<div class="card muted">✏️ This corrects row ${esc(x.row)} in the ${towerName(f.tower)} expenses sheet.</div>` : ''}
+      <div class="card">
+        <label for="xDate">Date the money was spent</label>
+        <input id="xDate" type="date" max="${esc(f.today)}" value="${esc(x ? x.iso : f.today)}">
+        <label for="xDesc">What was it for?</label>
+        <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : '')}">
+        <label for="xAmt">Amount (₹)</label>
+        <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : '')}">
+        <label for="xPaid">Paid by</label>
+        ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x ? x.paidBy : myPayer(f.paidBy))).join('')}</select>`
+                          : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : (me.name || ''))}">`}
+        ${f.ratios.length ? `<label for="xRatio">Split between towers</label>
+          <select id="xRatio"><option value="">Only ${towerName(f.tower)}</option>${f.ratios.map(v => opt(v, x && x.ratio)).join('')}</select>
+          <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
+        <label for="xNote">Note (optional)</label>
+        <textarea id="xNote" maxlength="200">${esc(x ? x.note : '')}</textarea>
+        <label for="xFile">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
+        <input id="xFile" type="file" accept="image/*,application/pdf">
+        <div id="xPrev"></div>
+        <button class="btn" id="xSave">${saveLabel}</button>
+        <div class="err" id="err"></div>
+        ${f.needsApproval && !x ? '<p class="hint">An admin checks it first; you get a WhatsApp message when it is approved.</p>' : ''}
+      </div>
+      <button class="btn secondary" id="xBack">Cancel</button>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
+    $('#xBack').onclick = () => show('expenses');
+    $('#xFile').onchange = async () => {
+      const file = $('#xFile').files[0];
+      receipt = null; $('#xPrev').innerHTML = ''; $('#err').textContent = '';
+      if (!file) return;
+      try {
+        receipt = file.type === 'application/pdf' ? await readPdf(file) : await shrinkImage(file);
+        $('#xPrev').innerHTML = receipt.preview ? `<img class="receipt-prev" alt="Receipt" src="${receipt.preview}">`
+                                                : `<div class="hint">📄 ${esc(file.name)}</div>`;
+      } catch (e) { $('#err').textContent = e.message; $('#xFile').value = ''; }
+    };
+    $('#xSave').onclick = async () => {
+      const b = $('#xSave'); $('#err').textContent = '';
+      const data = { tower: f.tower, date: $('#xDate').value, description: $('#xDesc').value, amount: $('#xAmt').value,
+                     paidBy: $('#xPaid').value, ratio: $('#xRatio') ? $('#xRatio').value : '', note: $('#xNote').value };
+      if (!data.date) { $('#err').textContent = 'Please enter the date.'; return; }
+      if (!data.description.trim()) { $('#err').textContent = 'Please describe the expense.'; return; }
+      if (!(Number(String(data.amount).replace(/[₹,\s]/g, '')) > 0)) { $('#err').textContent = 'Please enter the amount.'; return; }
+      if (!data.paidBy) { $('#err').textContent = 'Please choose who paid.'; return; }
+      if (receipt) data.receipt = { mime: receipt.mime, data: receipt.data };
+      b.disabled = true; b.textContent = 'Saving…';
+      try {
+        if (x) {
+          data.id = x.id;
+          const r = await api('editExpense', data);
+          toast(r.row ? `Row ${r.row} corrected ✅` : 'Changes saved ✅');
+        } else {
+          const r = await api('addExpense', data);
+          toast(r.status === 'added' ? `Added to the ${towerName(f.tower)} expenses sheet ✅` : 'Sent for approval ✅');
+        }
+        expTower = f.tower; show('expenses');
+      } catch (e) {
+        $('#err').textContent = e.message; b.disabled = false;
+        b.textContent = saveLabel;
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------- temple funds (read-only for all; add: see server)
+  async function renderTemple() {
+    const r = await api('fund', { fund: fundView });
+    const seg = `<div class="seg">${[['temple', '🛕 Saibaba Temple'], ['ganesh', '🐘 Ganesh Fund']].map(([v, l]) =>
+      `<button data-f="${v}" class="${v === fundView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    view.innerHTML = `
+      <h1>Temple · ${esc(r.title)}</h1>${seg}
+      <div class="card"><div class="muted">Available balance</div>
+        <div class="big ${r.balance < 0 ? 'out' : 'in'}">${rupees(r.balance)}</div></div>
+      ${r.canAdd ? `<div class="card"><button class="btn secondary" id="fShow">➕ Add entry</button>
+        <div id="fForm" hidden>
+          <label for="fDate">Date</label><input id="fDate" type="date" max="${today}" value="${today}">
+          <label for="fKind">Type</label>
+          <select id="fKind"><option value="debit">Debit – money spent</option><option value="credit">Credit – money received</option></select>
+          <label for="fDesc">Description</label><input id="fDesc" maxlength="200" placeholder="e.g. Pooja items">
+          <label for="fAmt">Amount (₹)</label><input id="fAmt" inputmode="decimal" placeholder="0">
+          ${r.hasNote ? '<label for="fNote">Note (optional)</label><input id="fNote" maxlength="300">' : ''}
+          <button class="btn" id="fSave">Add to ${esc(r.title)} sheet</button><div class="err" id="fErr"></div>
+        </div></div>` : ''}
+      <div class="card" style="padding:0;overflow-x:auto"><table class="ledger">
+        <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${r.rows.length ? r.rows.map(x => `<tr${x.credit ? ' class="cr"' : ''}>
+          <td class="d">${esc(x.date)}</td><td>${esc(x.desc)}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td>
+          <td class="n">${x.debit ? rupees(x.debit) : ''}</td><td class="n">${x.credit ? rupees(x.credit) : ''}</td>
+          <td class="n">${x.balance === null ? '' : rupees(x.balance)}</td></tr>`).join('')
+          : '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div>
+      <p class="hint">Newest first${r.total > r.rows.length ? ` · showing the latest ${r.rows.length} of ${r.total}` : ''}.</p>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { fundView = b.dataset.f; show('temple'); });
+    if (!r.canAdd) return;
+    $('#fShow').onclick = () => { $('#fForm').hidden = false; $('#fShow').hidden = true; $('#fDesc').focus(); };
+    $('#fSave').onclick = async () => {
+      const b = $('#fSave'), amount = $('#fAmt').value.trim(), desc = $('#fDesc').value.trim();
+      $('#fErr').textContent = '';
+      if (!desc || !(Number(amount.replace(/,/g, '')) > 0)) return ($('#fErr').textContent = 'Please fill the description and amount.');
+      const kind = $('#fKind').value;
+      if (!confirm(`Add to ${r.title}?\n\n${kind === 'credit' ? 'Credit (received)' : 'Debit (spent)'}: ₹${amount}\n${desc}`)) return;
+      b.disabled = true; b.textContent = 'Saving…';
+      try {
+        await api('fundAdd', { fund: fundView, date: $('#fDate').value, kind, desc, amount, note: $('#fNote') ? $('#fNote').value : '' });
+        toast('Added ✅'); show('temple');
+      } catch (e) { $('#fErr').textContent = e.message; b.disabled = false; b.textContent = 'Add to ' + r.title + ' sheet'; }
+    };
+  }
+
+  // ---------------------------------------------------------------- maintenance grid (this month)
+  async function renderGrid() {
+    const [r, nt] = await Promise.all([api('collections', { tower: expTower }),
+      api('maintNotes', { tower: expTower || me.tower }).catch(() => null)]);
+    const head = `<tr><th>Floor</th>${r.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
+    const body = r.floors.map(f => `<tr><th>${esc(f.floor)}</th>${f.cells.map(c => {
+      if (c.state === 'none') return '<td class="g-none"></td>';
+      const mine = c.flat === r.myFlat ? ' g-mine' : '';
+      return `<td class="g-${c.state}${mine}" title="${esc(c.flat)}">${c.state === 'paid' ? '✓' : ''}</td>`;
+    }).join('')}</tr>`).join('');
+    view.innerHTML = `
+      <h1>Maintenance · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
+      <div class="card">
+        <div class="row"><b>${esc(r.month)}</b><span class="muted">${r.updated ? 'Updated ' + esc(r.updated) : ''}</span></div>
+        ${r.received && r.received.total !== null ? `<div class="received">
+          <div><div class="muted">Maintenance received</div><div class="big in">${rupees(r.received.total)}</div></div>
+          <div class="muted" style="text-align:right">${r.received.count !== null ? esc(r.received.count) + ' flats paid' : ''}
+            ${r.received.perFlat ? '<br>' + rupees(r.received.perFlat) + ' per flat' : ''}
+            ${r.received.perFlat && r.due ? `<br>Pending ${r.due} × ${rupees(r.received.perFlat)} = <b class="out">${rupees(r.due * r.received.perFlat)}</b>` : ''}</div>
+        </div>` : ''}
+        <table class="grid">${head}${body}</table>
+        <div class="row" style="margin-top:10px">
+          <span><span class="chip ok">✓ Paid ${r.paid}</span> <span class="chip warn">Pending ${r.due}</span></span>
+        </div>
+        ${r.myFlat ? '<p class="hint">Your flat has an orange border.</p>' : ''}
+      </div>
+      <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>
+      ${nt ? notesHtml(nt) : ''}`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('grid'); });
+    if (nt) bindNotes(nt);
+  }
+
+  // ---- notes on the Maintenance page: admins + the tower's Association members write; everyone of the tower reads
+  const noteItem = n => `<div class="item" data-note="${esc(n.id)}">
+      <div style="white-space:pre-wrap">${esc(n.text)}</div>
+      <div class="row" style="margin-top:4px"><span class="muted">${esc(n.byName || n.by)} · ${esc(n.date)} ${esc(n.time)}${n.edited ? ' · edited' : ''}</span>
+        ${n.canEdit ? `<span><button class="btn small secondary" data-nedit2="${esc(n.id)}">✏️</button>
+          <button class="btn small secondary" data-ndel2="${esc(n.id)}">🗑️</button></span>` : ''}</div></div>`;
+
+  function notesHtml(nt) {
+    return `<h2>📝 Notes</h2>
+      ${nt.canAdd ? `<div class="card" id="noteForm">
+        <textarea id="nText" rows="3" maxlength="1000" placeholder="Add a note (e.g. 1-305 paid in cash to the treasurer)"></textarea>
+        <div class="row" style="margin-top:8px"><span class="muted" id="nEditing"></span>
+          <span><button class="btn small secondary" id="nCancel" hidden>Cancel</button> <button class="btn small" id="nSave">Save note</button></span></div>
+      </div>` : ''}
+      ${nt.notes.length ? `<div class="card list">${nt.notes.map(noteItem).join('')}</div>`
+        : `<div class="card muted">No notes yet.</div>`}`;
+  }
+
+  function bindNotes(nt) {
+    const byId = {};
+    nt.notes.forEach(n => { byId[n.id] = n; });
+    let editing = null;
+    const reset = () => { editing = null; $('#nText').value = ''; $('#nEditing').textContent = '';
+                          $('#nCancel').hidden = true; $('#nSave').textContent = 'Save note'; };
+    if ($('#nSave')) {
+      $('#nCancel').onclick = reset;
+      $('#nSave').onclick = async () => {
+        const b = $('#nSave'); b.disabled = true;
+        try {
+          await api('maintNoteSave', { tower: nt.tower, id: editing, text: $('#nText').value });
+          toast(editing ? 'Note updated ✅' : 'Note saved ✅'); show('grid');
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
+    }
+    view.querySelectorAll('[data-nedit2]').forEach(b => b.onclick = () => {
+      const n = byId[b.dataset.nedit2];
+      if (!$('#nText')) return toast('Only admins and association members of this tower can edit here.');
+      editing = n.id; $('#nText').value = n.text;
+      $('#nEditing').textContent = 'Editing a note'; $('#nCancel').hidden = false; $('#nSave').textContent = 'Update note';
+      $('#noteForm').scrollIntoView({ behavior: 'smooth' }); $('#nText').focus();
+    });
+    view.querySelectorAll('[data-ndel2]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this note?')) return;
+      b.disabled = true;
+      try { await api('maintNoteDelete', { id: b.dataset.ndel2 }); toast('Note deleted'); show('grid'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  // ---------------------------------------------------------------- balance sheet (one month)
+  const amt = n => (n === null || n === undefined ? '' : rupees(n));
+  async function renderBalance() {
+    const r = await api('balance', { tower: expTower, month: balMonth });
+    const i = r.months.indexOf(r.month);
+    const older = i >= 0 ? r.months[i + 1] : r.months[0];
+    const newer = i > 0 ? r.months[i - 1] : '';
+    const n0 = v => (v === null || v === undefined || v === 0 ? '' : Math.round(v).toLocaleString('en-IN'));
+    const sec = s => `
+      <div class="card ledger-card">
+        <div class="row ledger-title"><b>${esc(s.title)}</b><span class="amt">${amt(s.closing)}</span></div>
+        <div class="ledger-wrap"><table class="ledger">
+          <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+          <tbody>
+            ${s.opening !== null ? `<tr class="open"><td class="d"></td><td>Opening balance</td><td></td><td></td><td class="n">${n0(s.opening)}</td></tr>` : ''}
+            ${s.rows.length ? s.rows.map(x => `<tr class="${x.credit ? 'cr' : ''}">
+              <td class="d">${esc(String(x.date).slice(0, 6))}</td><td>${esc(x.desc)}</td>
+              <td class="n">${n0(x.debit)}</td><td class="n">${n0(x.credit)}</td><td class="n">${n0(x.bal)}</td></tr>`).join('')
+              : '<tr><td></td><td class="muted" colspan="4">No entries this month</td></tr>'}
+          </tbody>
+          <tfoot><tr><td class="d"></td><td>Total · closing</td><td class="n">${n0(s.out)}</td><td class="n">${n0(s.in)}</td><td class="n">${n0(s.closing)}</td></tr></tfoot>
+        </table></div>
+      </div>`;
+    view.innerHTML = `
+      <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
+      <div class="card row">
+        <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
+        <b>${esc(r.monthName)}</b>
+        <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled'}>›</button>
+      </div>
+      ${r.summary.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
+        <thead><tr><th>Balances today</th><th class="n">₹</th></tr></thead>
+        <tbody>${r.summary.map(x => `<tr class="${/total/i.test(x.label) ? 'tot' : ''}"><td>${esc(x.label)}</td><td class="n">${Math.round(x.value).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+        </table></div></div>` : ''}
+      ${r.sections.map(sec).join('')}`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
+    if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
+    if (newer) $('#mNewer').onclick = () => { balMonth = newer; show('balance'); };
+  }
+
+  // ---------------------------------------------------------------- admin: members & logins, notices
+  const stateChip = s => ({ active: '<span class="chip ok">Active</span>', 'not joined': '<span class="chip">Not joined</span>',
+    invited: '<span class="chip warn">Code sent</span>', locked: '<span class="chip bad">Locked</span>',
+    disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
+
+  async function renderAdmin() {
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
+      `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
+    if (adminView === 'dues') return renderAdminDues(sub);
+    if (adminView === 'activity') { view.dataset.tower = me.tower; return renderActivity(sub); }
+    if (adminView === 'gate') { view.dataset.tower = me.tower; return renderGateLog(sub); }
+    const r = await api('adminMembers', { tower: expTower || me.tower });
+    const c = r.counts;
+    const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
+      ['invited', 'Code sent', c.invited], ['locked', 'Locked', c.locked], ['disabled', 'Disabled', c.disabled]]
+      .filter(f => f[0] === 'all' || f[2]);
+    const shown = r.members.filter(m => memberFilter === 'all' || m.state === memberFilter);
+    view.innerHTML = `
+      <h1>Admin · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <div class="filters">${filters.map(f => `<button class="chip ${f[0] === memberFilter ? 'on' : ''}" data-f="${esc(f[0])}">${f[1]} ${f[2]}</button>`).join('')}</div>
+      <input id="mSearch" placeholder="Search flat or name" style="margin-bottom:10px">
+      <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
+        <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">Login</th><th class="c">Role</th></tr></thead>
+        <tbody>${shown.map(m => `<tr data-login="${esc(m.login)}" data-q="${esc((m.login + ' ' + m.name).toLowerCase())}">
+          <td class="d"><b>${esc(m.isSecurity ? '🚪' : m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}${m.isSecurity ? '<div class="sub">gate</div>' : ''}</td>
+          <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
+          <td class="c">${stateChip(m.state)}</td>
+          <td class="c">${m.isSecurity ? '👮' : ''}${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
+    view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
+    $('#mSearch').oninput = e => {
+      const q = e.target.value.trim().toLowerCase();
+      view.querySelectorAll('tr[data-q]').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); });
+    };
+    const byLogin = {};
+    r.members.forEach(m => { byLogin[m.login] = m; });
+    view.querySelectorAll('tr[data-login]').forEach(tr => tr.onclick = () => showMember(byLogin[tr.dataset.login]));
+  }
+
+  function showMember(m) {
+    const canAdminToggle = !m.fixedAdmin && !m.me;
+    view.innerHTML = `
+      <h1>${esc(m.login)}</h1>
+      <div class="card">
+        <div class="row"><b>${esc(m.name || '–')}</b>${stateChip(m.state)}</div>
+        ${m.tenant ? `<div class="muted">Tenant: ${esc(m.tenant)}</div>` : ''}
+        <div class="muted">${m.hasMobile ? 'WhatsApp ******' + esc(m.mobileEnd) : '⚠️ No mobile number in the Setup tab - cannot get WhatsApp codes'}</div>
+        <div class="muted">${m.lastLogin ? 'Last login ' + esc(m.lastLogin) : 'Never logged in'}</div>
+      </div>
+      ${m.isSecurity ? `<div class="card"><b>Role</b><div class="muted">👮 Gate phone - fixed access: gate passes, visitors, deliveries
+        and parcels only. Log in once on the gate phone with SECURITY (code goes to the Setup "security" mobile); it stays logged in
+        for 6 months. Guard names come from the Setup row "security" (Owner column, separated by /).</div></div>` : m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🔑 Tenant - fixed access: own flat's payments and dues,
+        Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
+        Setup row (or disable the login below).</div></div>` : `<div class="card">
+        <b>Role</b>
+        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
+        <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower</label>
+        <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
+        <label class="check"><input type="checkbox" id="gTemple" ${m.temple ? 'checked' : ''}> 🛕 Temple - can add Saibaba Temple fund entries</label>
+        <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
+        ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
+        <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
+      </div>`}
+      <div class="card">
+        <b>Login</b>
+        <div class="actions">
+          ${m.state === 'locked' ? '<button class="btn small" id="aUnlock">🔓 Unlock now</button>' : ''}
+          ${m.state === 'disabled' ? '<button class="btn small ok" id="aEnable">Enable login</button>'
+            : (m.me || m.fixedAdmin ? '' : '<button class="btn small bad" id="aDisable">Disable login</button>')}
+        </div>
+        ${m.me ? '' : `<label for="aPwd">Set a password for this flat (for members who cannot get the WhatsApp code)</label>
+        <input id="aPwd" type="text" autocomplete="off" placeholder="at least 6 characters">
+        <button class="btn small" id="aSetPwd" style="margin-top:8px">Set password</button>
+        <div class="hint">Tell the member this password; they can change it later with "Get a code on WhatsApp".</div>`}
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="mBack">Back to members</button>`;
+    $('#mBack').onclick = () => show('admin');
+    const run = async (b, data, okMsg, confirmMsg) => {
+      if (confirmMsg && !confirm(confirmMsg)) return;
+      b.disabled = true; $('#err').textContent = '';
+      try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
+      catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+    if ($('#gSave')) $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, temple: $('#gTemple').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
+    if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
+    if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',
+      'Disable ' + m.login + '? They are logged out and cannot log in until enabled again.');
+    if ($('#aSetPwd')) $('#aSetPwd').onclick = () => run($('#aSetPwd'), { op: 'password', password: $('#aPwd').value },
+      'Password set ✅ - tell the member', 'Set this password for ' + m.login + '? Their current password stops working.');
+  }
+
+  // ---------------------------------------------------------------- bank page (admins + 'Bank' role only; the server checks it)
+  // how far the statement is loaded, is an upload due, the last lines, upload (check first, nothing saved), recent uploads
+  async function renderBank() {
+    const st = await api('statementStatus');
+    const light = { ok: ['ok', '🟢 Up to date', 'No upload needed yet.'],
+      due: ['warn', '🟡 Upload due', 'Please upload a new statement.'],
+      overdue: ['bad', '🔴 Upload overdue', 'Please upload a new statement now.'] }[st.level];
+    const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+    view.innerHTML = `
+      <div class="row"><h1>Bank statement</h1><button class="btn small secondary" id="bRefresh">↻ Refresh</button></div>
+      <div class="card">
+        <div class="row"><div><div class="muted">Loaded up to</div>
+          <div class="amt" style="font-size:1.25em">${st.last ? esc(st.last.date) : '–'}</div>
+          ${st.last ? `<div class="muted">${ago(st.last.days)} · balance ${rupees(st.last.bal)}</div>` : ''}</div>
+          <span class="chip ${st.waiting ? 'warn' : light[0]}">${st.waiting ? '⏳ Waiting' : light[1]}</span></div>
+        <p style="margin:10px 0 0">${st.waiting
+          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – ${st.autoImport ? 'it is being imported into the accounts (a few minutes; 6 am–11 pm, otherwise at the daily update)' : 'it will be loaded into the accounts at the next daily update (morning / evening)'}. No need to upload again.`
+          : esc(light[2])}</p>
+      </div>
+      <div class="card">
+        <b>Upload a statement</b>
+        <p class="muted" style="margin:6px 0 10px">From the bank website, download the statement as <b>XLS</b>, starting on or before
+          <b>${st.last ? esc(st.last.date) : 'the last loaded date'}</b> up to today. Then choose the file here – it is checked first.</p>
+        <input type="file" id="bFile" accept=".xls,.txt,.tsv,application/vnd.ms-excel,text/plain">
+        <div id="bResult" style="margin-top:10px"></div>
+      </div>
+      <h2>Last lines in the accounts</h2>
+      ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${st.rows.map(r => `<tr><td class="d">${esc(r.date)}</td>
+          <td>${esc(r.desc)}${r.flat ? `<div class="sub">flat ${esc(r.flat)}</div>` : ''}</td>
+          <td class="n">${r.debit ? Math.round(r.debit).toLocaleString('en-IN') : ''}</td>
+          <td class="n">${r.credit ? Math.round(r.credit).toLocaleString('en-IN') : ''}</td>
+          <td class="n">${Math.round(r.bal).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · "flat" = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
+      <h2>Recent uploads from the app</h2>
+      ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
+        <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.byName || u.by)}</div></td>
+          <td>${esc(u.from)} – ${esc(u.to)}</td><td class="c">${u.newRows}</td><td class="n">${rupees(u.credits)}</td></tr>`).join('')}</tbody>
+      </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
+    $('#bRefresh').onclick = () => show('bank');
+    let file = null;
+    const out = $('#bResult');
+    const send = confirm => api('statementUpload', { file, confirm });
+    $('#bFile').onchange = async e => {
+      const f = e.target.files[0];
+      out.innerHTML = '';
+      if (!f) return;
+      if (f.size > 3 * 1024 * 1024) { out.innerHTML = '<div class="err">The file is too large (max 3 MB).</div>'; return; }
+      out.innerHTML = '<div class="spinner">Checking the statement…</div>';
+      try {
+        file = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve({ name: f.name, data: String(fr.result).split(',')[1] || '' });
+          fr.onerror = () => reject(new Error('The file could not be read.'));
+          fr.readAsDataURL(f);
+        });
+        const p = await send(false);
+        const facts = `<div class="muted">${esc(p.from)} – ${esc(p.to)} · ${p.rows} transactions${p.account ? ' · a/c …' + esc(p.account) : ''}</div>`;
+        if (p.problem) { out.innerHTML = facts + `<div class="err" style="margin-top:6px">${esc(p.problem)}</div>`; return; }
+        out.innerHTML = facts + `<div class="card" style="margin:8px 0;background:var(--bg)">
+            <b>${p.newRows} new transaction${p.newRows === 1 ? '' : 's'}</b> from ${esc(p.newFrom)}<br>
+            Credits ${rupees(p.credits)} · Debits ${rupees(p.debits)}</div>
+          <button class="btn" id="bSave">⬆️ Upload statement</button>`;
+        $('#bSave').onclick = async () => {
+          $('#bSave').disabled = true; $('#bSave').textContent = 'Uploading…';
+          try {
+            const r = await send(true);
+            if (r.problem) throw new Error(r.problem);
+            toast(r.autoImport === false ? 'Statement uploaded ✅ It is loaded at the next daily update' : 'Statement uploaded ✅ Importing – you get a popup when done');
+            show('bank');
+          } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
+                          $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
+        };
+      } catch (err) { out.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+    };
+  }
+
+  // ---- activity log (Audit tab in plain words), read-only
+  let actType = '', actQ = '', actDays = 30;
+  const ACT_ICON = { login: '🔑', expense: '🧾', admin: '🛠️', notice: '📢', bank: '🏦', dues: '💰', note: '📝', fund: '🛕', other: '•' };
+  async function renderActivity(sub) {
+    const r = await api('activity', { type: actType, q: actQ, days: actDays });
+    const types = [['', 'All'], ['login', '🔑 Logins'], ['expense', '🧾 Expenses'], ['admin', '🛠️ Admin'], ['notice', '📢 Notices'],
+      ['bank', '🏦 Bank'], ['dues', '💰 Dues'], ['note', '📝 Notes'], ['fund', '🛕 Funds']];
+    view.innerHTML = `
+      <h1>Admin · Activity</h1>${sub}
+      <div class="filters">${types.map(([v, l]) => `<button class="chip ${v === actType ? 'on' : ''}" data-at="${v}">${l}</button>`).join('')}</div>
+      <div class="row" style="gap:8px;margin-bottom:10px"><input id="aQ" placeholder="Flat, name or word (e.g. 1-305, Bulbs)" value="${esc(actQ)}">
+        <button class="btn small" id="aGo">Search</button></div>
+      ${r.entries.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger activity">
+        <thead><tr><th class="d">When</th><th>Who</th><th>What</th></tr></thead>
+        <tbody>${r.entries.map(x => `<tr><td class="d">${esc(x.date.slice(0, 6))}<div class="sub">${esc(x.time)}</div></td>
+          <td>${esc(x.name || x.who)}${x.name ? `<div class="sub">${esc(x.who)}</div>` : ''}</td>
+          <td>${ACT_ICON[x.kind] || '•'} ${esc(x.text)}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Last ${r.days} days · newest first${r.more ? ' · showing the latest 300' : ''} · read-only</div></div>`
+      : `<div class="card muted">No activity in the last ${r.days} days${actType || actQ ? ' for this filter' : ''}.</div>`}
+      ${actDays < 3650 ? `<button class="btn secondary" id="aMore">Show ${actDays < 90 ? 'last 90 days' : actDays < 365 ? 'last year' : 'everything'}</button>` : ''}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { actType = b.dataset.at; show('admin'); });
+    const go = () => { actQ = $('#aQ').value.trim(); show('admin'); };
+    $('#aGo').onclick = go;
+    $('#aQ').onkeydown = e => { if (e.key === 'Enter') go(); };
+    if ($('#aMore')) $('#aMore').onclick = () => { actDays = actDays < 90 ? 90 : actDays < 365 ? 365 : 3650; show('admin'); };
+  }
+
+  // tower's flats with pending maintenance; reminder by WhatsApp (+ popup) per flat
+  async function renderAdminDues(sub) {
+    const r = await api('dues', { tower: expTower || me.tower });
+    const m = r.months, n0 = v => Math.round(v || 0).toLocaleString('en-IN');
+    view.innerHTML = `
+      <h1>${tab === 'admin' ? 'Admin · ' : ''}Dues · ${towerName(r.tower)}</h1><div class="sub">Flats with maintenance not yet paid</div>${sub}${towerSeg(r.tower)}
+      <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
+        <thead><tr><th>Pending</th><th class="c">Flats</th><th class="n">₹</th></tr></thead>
+        <tbody><tr><td>${esc(m.lastMonth)} <span class="chip bad">overdue</span></td><td class="c">${r.lastCount}</td><td class="n">${n0(r.lastTotal)}</td></tr>
+          <tr><td>${esc(m.thisMonth)} (not paid yet)</td><td class="c">${r.thisCount}</td><td class="n">${n0(r.thisTotal)}</td></tr></tbody>
+        <tfoot><tr><td>Total</td><td></td><td class="n">${n0(r.lastTotal + r.thisTotal)}</td></tr></tfoot>
+      </table></div></div>
+      ${r.list.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">${esc(m.lastMonth.slice(0, 3))}</th><th class="c">${esc(m.thisMonth.slice(0, 3))}</th><th class="n">Total</th><th></th></tr></thead>
+        <tbody>${r.list.map(x => `<tr><td class="d"><b>${esc(x.flat)}</b></td><td>${esc(x.name || '–')}</td>
+          <td class="c">${x.lastDue ? '❌' : ''}</td><td class="c">${x.thisDue ? '⏳' : ''}</td><td class="n">${n0(x.total)}</td>
+          <td class="c">${x.reminded ? `<span class="sub">🔔 Sent${x.reminded.time ? ' ' + esc(x.reminded.time) : ''}${x.reminded.by ? '<br>' + esc(x.reminded.by) : ''}</span>`
+            : x.hasMobile ? `<button class="btn small secondary" data-remind="${esc(x.flat)}">🔔</button>` : '<span class="sub out">no mobile</span>'}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">❌ last month unpaid · ⏳ this month not paid yet · 🔔 send a WhatsApp reminder (one per flat every 6 hours)</div></div>`
+      : '<div class="card muted">✅ No pending dues in this tower.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show(tab); });
+    view.querySelectorAll('[data-remind]').forEach(b => b.onclick = async () => {
+      const f = b.dataset.remind;
+      if (!confirm('Send a WhatsApp maintenance reminder to flat ' + f + '?')) return;
+      b.disabled = true;
+      try { await api('duesRemind', { flat: f }); toast('Reminder queued for ' + f + ' ✅'); b.textContent = '🔔 Sent'; }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  async function renderAdminNotices(sub) {
+    const list = await api('adminNotices');
+    const tl = t => ({ T1: 'Tower 1', T2: 'Tower 2', ALL: 'Both towers' }[t] || t);
+    view.innerHTML = `
+      <h1>Admin · Notices</h1>${sub}
+      <button class="btn add-btn" id="nNew">➕ New notice</button>
+      ${list.length ? list.map(n => `<div class="card">
+        <div class="row"><b>${esc(n.title)}</b><span class="chip">${esc(tl(n.tower))}</span></div>
+        <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>
+        <div class="muted" style="margin-top:6px">${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</div>
+        <div class="actions"><button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
+          <button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button></div></div>`).join('')
+        : '<div class="card muted">No notices yet.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    const byRow = {};
+    list.forEach(n => { byRow[n.row] = n; });
+    $('#nNew').onclick = () => showNoticeForm(null);
+    view.querySelectorAll('[data-nedit]').forEach(b => b.onclick = () => showNoticeForm(byRow[b.dataset.nedit]));
+    view.querySelectorAll('[data-ndel]').forEach(b => b.onclick = async () => {
+      const n = byRow[b.dataset.ndel];
+      if (!confirm('Delete the notice "' + n.title + '"?')) return;
+      b.disabled = true;
+      try { await api('adminDeleteNotice', { row: n.row, oldTitle: n.title }); toast('Notice deleted'); show('admin'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  function showNoticeForm(n) {
+    view.dataset.tower = me.tower;
+    const both = me.towers.length > 1;
+    const opts = (both ? [['ALL', 'Both towers'], ['T1', 'Tower 1'], ['T2', 'Tower 2']] : [[me.tower, towerName(me.tower)]])
+      .map(([v, l]) => `<option value="${v}" ${(n ? n.tower : (both ? 'ALL' : me.tower)) === v ? 'selected' : ''}>${l}</option>`).join('');
+    view.innerHTML = `
+      <h1>${n ? 'Edit notice' : 'New notice'}</h1>
+      <div class="card">
+        <label for="nTower">For</label><select id="nTower">${opts}</select>
+        <label for="nTitle">Title</label><input id="nTitle" maxlength="80" placeholder="e.g. Water supply stopped on Sunday" value="${esc(n ? n.title : '')}">
+        <label for="nText">Message</label><textarea id="nText" maxlength="1500" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
+        <label class="check"><input type="checkbox" id="nWa"> 📲 Also send on WhatsApp to the tower group</label>
+        <div class="hint" id="nWaHint"></div>
+        <button class="btn" id="nSave">${n ? 'Save changes' : 'Post notice'}</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="nBack">Cancel</button>`;
+    const hint = () => { $('#nWaHint').textContent = me.mode === 'mock'
+      ? 'MOCK: the WhatsApp copy goes only to the test group.'
+      : ({ ALL: 'Goes to both tower groups.', T1: 'Goes to the Tower 1 group.', T2: 'Goes to the Tower 2 group.' }[$('#nTower').value]); };
+    hint(); $('#nTower').onchange = hint;
+    $('#nBack').onclick = () => show('admin');
+    $('#nSave').onclick = async () => {
+      const b = $('#nSave'); $('#err').textContent = '';
+      const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, whatsapp: $('#nWa').checked };
+      if (n) { data.row = n.row; data.oldTitle = n.title; }
+      if (data.whatsapp && !confirm('Also send this notice on WhatsApp now?')) return;
+      b.disabled = true;
+      try {
+        const r = await api('adminSaveNotice', data);
+        toast((n ? 'Notice saved' : 'Notice posted') + (r.whatsapp ? ' + WhatsApp queued' : '') + ' ✅');
+        show('admin');
+      } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+  }
+
+  const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
+    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div></div>`;
+
+  async function renderNotices() {
+    const list = await api('notices');
+    view.innerHTML = `<h1>Notices</h1>${list.length ? list.map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+  }
+
+  // ---------------------------------------------------------------- install as an app
+  // Chrome/Edge (Android, PC): 'beforeinstallprompt' -> our own Install button. iPhone: Safari > Share > Add to Home Screen.
+  // Opened inside WhatsApp / a QR scanner / Lens (in-app browser): install is impossible there -> say so.
+  let installEvt = null;
+  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('JRT App installed ✅ Now open the JRT icon on your home screen'); renderInstall(); });
+
+  function renderInstall() {
+    const box = $('#installBox');
+    if (!box) return;
+    if (standalone() || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) { box.innerHTML = ''; return; }
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/i.test(ua);
+    const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua);
+    let html;
+    if (installEvt) {
+      html = '<button class="btn" id="installBtn">📲 Install JRT App on this phone</button>';
+    } else if (ios) {
+      html = /CriOS|FxiOS|EdgiOS/i.test(ua)
+        ? '<p class="muted">To install: open this page in <b>Safari</b>, then tap <b>Share</b> → <b>Add to Home Screen</b>.</p>'
+        : '<p class="muted">To install: tap <b>Share</b> (□↑) → <b>Add to Home Screen</b> → <b>Add</b>.</p>';
+    } else if (inApp) {
+      html = '<p class="muted">To install the app: tap ⋮ (top right) → <b>Open in Chrome</b>, then use the Install button there.</p>';
+    } else {
+      html = '<p class="muted"><b>Already installed?</b> Open the <b>JRT</b> icon on your home screen.<br>' +
+             'Not yet: in Chrome tap ⋮ (top right) → <b>Install app</b> / <b>Add to Home screen</b>.</p>';
+    }
+    box.innerHTML = `<div class="card center">${html}</div>`;
+    const b = $('#installBtn');
+    if (b) b.onclick = async () => {
+      const ev = installEvt; installEvt = null;
+      ev.prompt();
+      try { await ev.userChoice; } catch (e) { /* ignore */ }
+      renderInstall();
+    };
+  }
+
+  // ---- phones must use the INSTALLED app (home-screen icon), not a browser tab; PCs may use the browser.
+  // Admin escape hatch for troubleshooting on a phone: open the link with ?browser=1 (this tab only).
+  if (/[?&]browser=1\b/.test(location.search)) sessionStorage.setItem(K('browser'), '1');
+  const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);              // iPad reports itself as a Mac
+  const mustInstall = () => isPhone() && !standalone() && sessionStorage.getItem(K('browser')) !== '1';
+
+  function showInstallGate() {
+    $('#topbar').hidden = true; $('#tabs').hidden = true;
+    view.innerHTML = `
+      <div class="login-logo">🏢</div>
+      <h1 class="center">Janaki Rama Towers</h1>
+      <div class="card">
+        <h2 style="margin-top:0">📲 Install JRT App</h2>
+        <p>On a phone the JRT App works only when it is installed - it then opens from the <b>JRT</b> icon on your
+          home screen, keeps you logged in and can show notifications.</p>
+      </div>
+      <div id="installBox"></div>
+      <div class="card">
+        <p class="muted" style="margin-top:0"><b>Already installed?</b> Close this page and open the <b>JRT</b> icon on your home screen.</p>
+        <button class="btn secondary" id="copyLink">🔗 Copy the app link</button>
+        <p class="hint">Useful if this page opened inside WhatsApp or another app: paste the link in <b>Chrome</b> (Android) or <b>Safari</b> (iPhone).</p>
+      </div>`;
+    renderInstall();
+    $('#copyLink').onclick = async () => {
+      const url = location.origin + location.pathname;
+      try { await navigator.clipboard.writeText(url); toast('Link copied ✅'); } catch (e) { prompt('Copy this link:', url); }
+    };
+  }
+
+  // ---------------------------------------------------------------- phone popups (Web Push)
+  // Android Chrome: works in the browser or installed app. iPhone: only in the installed app (iOS 16.4+).
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!window.JRT_PUSH_KEY;
+  function keyBytes(b64) {
+    const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  }
+  async function pushSub(create) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(window.JRT_PUSH_KEY) });
+    return sub;
+  }
+  // already allowed: re-register quietly at each start (the phone may have changed its address)
+  async function pushRefresh() {
+    if (!pushOk() || Notification.permission !== 'granted' || localStorage.getItem(K('push')) === 'off') return;
+    try {
+      const sub = await pushSub(true);
+      if (sub) { await api('pushSubscribe', { sub: sub.toJSON() }); localStorage.setItem(K('push_ok'), me.loginId); }
+    } catch (e) { localStorage.removeItem(K('push_ok')); pushErr = e.message || String(e); }
+  }
+  let pushErr = '';
+  async function pushOff() {
+    if (!pushOk()) return;
+    try {
+      const sub = await pushSub(false);
+      localStorage.removeItem(K('push_ok'));
+      if (sub) { await api('pushUnsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) { /* ignore */ }
+  }
+  function renderPush() {
+    const box = $('#pushBox');
+    if (!box) return;
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!pushOk()) {
+      box.innerHTML = ios && !standalone() ? '<div class="card muted">🔔 To get notice popups on iPhone, install the app first (below), then open it from the home screen.</div>' : '';
+      return;
+    }
+    // 'on' only after the server saved this phone (jrt_push_ok = the flat it was saved for)
+    const p = Notification.permission, on = p === 'granted' && localStorage.getItem(K('push')) !== 'off' &&
+      localStorage.getItem(K('push_ok')) === me.loginId;
+    if (p === 'denied') { box.innerHTML = '<div class="card muted">🔕 Popups are blocked for this app. To allow: phone Settings → Apps → Chrome (or JRT) → Notifications.</div>'; return; }
+    box.innerHTML = on
+      ? '<div class="card row"><span>🔔 Popups are on for this phone</span><button class="btn secondary small" id="pushBtn">Turn off</button></div>'
+      : '<div class="card center"><p style="margin-top:0">Get a popup on this phone for new notices' + (me.isAdmin || me.canAddExpense ? ' and expense approvals' : '') + '.</p>' +
+        '<button class="btn" id="pushBtn">🔔 Turn on notifications</button>' +
+        (pushErr ? `<div class="err" style="margin-top:8px">Could not turn on: ${esc(pushErr)}</div>` : '') + '</div>';
+    $('#pushBtn').onclick = async () => {
+      const b = $('#pushBtn'); b.disabled = true;
+      try {
+        if (on) { await pushOff(); localStorage.setItem(K('push'), 'off'); toast('Popups turned off'); }
+        else {
+          if (await Notification.requestPermission() !== 'granted') throw new Error('Popups were not allowed.');
+          const sub = await pushSub(true);
+          if (!sub) throw new Error('the browser gave no push address');
+          await api('pushSubscribe', { sub: sub.toJSON() });
+          localStorage.removeItem(K('push')); localStorage.setItem(K('push_ok'), me.loginId); pushErr = '';
+          toast('Popups turned on ✅');
+        }
+      } catch (e) { pushErr = e.message || String(e); localStorage.removeItem(K('push_ok')); }
+      renderPush();
+    };
+  }
+
+  // ---------------------------------------------------------------- gate pass
+  const GATE_KIND = { visitor: '🎫', walkin: '🚶', delivery: '🛵' };
+  const GATE_ACT = { entry: 'Entered', denied: 'Not allowed', noanswer: 'No answer - not let in', sent: 'Sent up', kept: 'Kept at gate', };
+  function gateLine(r, flatToo) {
+    const who = r.kind === 'delivery' ? (r.company || 'Delivery') : (r.name || 'Visitor');
+    let act = GATE_ACT[r.action] || r.action;
+    if (r.kind === 'delivery' && r.action === 'kept' && r.exit) act = 'Collected ' + r.exit;
+    else if (r.action === 'entry' && r.exit) act += ' · left ' + r.exit;
+    return `<b>${GATE_KIND[r.kind] || ''} ${esc(who)}</b>${flatToo ? ' → ' + esc(r.flat) + (r.flatName ? ' <span class="muted">' + esc(r.flatName) + '</span>' : '') : ''}
+      <div class="muted">${esc(r.day ? r.day + ' ' : '')}${esc(r.time)} · ${esc(act)}${r.kind === 'visitor' ? ' (pass)' : ''}${r.called ? ' · 📞 called' : ''} · ${esc(r.guard)}</div>`;
+  }
+  const passChip = s => ({ active: '<span class="chip ok">Valid</span>', upcoming: '<span class="chip warn">Upcoming</span>', used: '<span class="chip">Used</span>',
+    expired: '<span class="chip">Expired</span>', cancelled: '<span class="chip bad">Cancelled</span>' }[s] || '');
+
+  // residents (owners + tenants): passes, delivery preference, parcels, log
+  async function renderGate() {
+    const r = await api('gateMine');
+    const pref = r.pref;
+    view.innerHTML = `
+      <h1>Gate · Flat ${esc(r.flat)}</h1>
+      ${r.parcels.length ? `<h2>📦 Parcels at the gate (${r.parcels.length})</h2><div class="card list">${r.parcels.map(p => `
+        <div class="item row"><div>${gateLine(p)}</div><button class="btn small" data-col="${esc(p.id)}">Collected</button></div>`).join('')}</div>` : ''}
+      <div class="card"><b>🎫 Invite a visitor</b>
+        <div class="muted">Share a 6-digit code - the guard lets them in without calling you.</div>
+        <button class="btn" id="newPass">➕ New gate pass</button></div>
+      <h2>🛵 Deliveries</h2>
+      <div class="card">
+        ${pref.expecting ? `<div class="row"><span>✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} until <b>${esc(pref.expecting.until)}</b> - the guard sends it up without calling</span>
+            <button class="btn secondary small" id="expOff">Stop</button></div>`
+          : `<div class="muted">Expecting a delivery now? The guard sends it up without calling you.</div>
+            <div class="actions">${[[60, '1 hour'], [120, '2 hours'], [240, '4 hours']].map(([m, l]) => `<button class="btn small" data-exp="${m}">Expecting · ${l}</button>`).join('')}</div>`}
+        <label>Other deliveries</label>
+        <div class="seg wrap">${Object.entries(r.prefs).map(([k, l]) => `<button data-pref="${esc(k)}" class="${k === pref.delivery ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+      </div>
+      <h2>My gate passes</h2>
+      ${r.passes.length ? `<div class="card list">${r.passes.map(p => `<div class="item">
+        <div class="row"><b>${esc(p.visitor)}</b>${passChip(p.status)}</div>
+        <div class="muted">${esc(p.purpose ? p.purpose + ' · ' : '')}${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}${p.multi ? ' · any number of entries' : ' · one entry'}${p.uses ? ' · used ' + p.uses + '×' : ''}</div>
+        ${p.code ? `<div class="row" style="margin-top:6px"><span class="big" style="letter-spacing:3px">${esc(p.code)}</span>
+          <span class="actions" style="margin:0"><button class="btn small" data-share="${esc(p.id)}">Share</button><button class="btn secondary small" data-cancel="${esc(p.id)}">Cancel</button></span></div>` : ''}
+        </div>`).join('')}</div>` : '<div class="card muted">No passes yet.</div>'}
+      <h2>Gate log · last 30 days</h2>
+      ${r.log.length ? `<div class="card list">${r.log.map(x => `<div class="item">${gateLine(x)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
+    const run = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (msg) toast(msg); show('gate'); } catch (e) { toast(e.message); b.disabled = false; } };
+    $('#newPass').onclick = () => showNewPass();
+    view.querySelectorAll('[data-col]').forEach(b => b.onclick = () => run(b, () => api('gateCollected', { id: b.dataset.col }), 'Marked collected ✅'));
+    view.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => run(b, () => api('gateExpect', { minutes: Number(b.dataset.exp) }), 'The gate knows ✅'));
+    if ($('#expOff')) $('#expOff').onclick = () => run($('#expOff'), () => api('gateExpect', { minutes: 0 }));
+    view.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => run(b, () => api('gatePref', { delivery: b.dataset.pref }), 'Saved ✅'));
+    view.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('Cancel this gate pass?')) run(b, () => api('gatePassCancel', { id: b.dataset.cancel }), 'Pass cancelled'); });
+    const byId = {}; r.passes.forEach(p => { byId[p.id] = p; });
+    view.querySelectorAll('[data-share]').forEach(b => b.onclick = () => sharePass(Object.assign({ flat: r.flat }, byId[b.dataset.share])));
+  }
+
+  function passText(p) {
+    return `Hi ${p.visitor}, your gate pass for Janaki Rama Towers (flat ${p.flat}):\n\n*${p.code}*\n\nValid ${p.from}${p.to !== p.from ? ' to ' + p.to : ''}` +
+      `${p.multi ? '' : ' (one entry)'}. Please show this code to the security guard at the main gate.`;
+  }
+  // the pass as a picture (canvas -> PNG), shared with a short caption; falls back to plain text
+  // the building photo (icons/building.jpg round icon, icons/building_band.jpg header), loaded early: sharing must follow the tap
+  const passIcon = new Image(); passIcon.src = 'icons/building.jpg';
+  const passBand = new Image(); passBand.src = 'icons/building_band.jpg';
+  const imgOk = i => i.complete && i.naturalWidth > 0;
+  function passImage(p) {
+    const W = 720, H = 1440, Y = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const css = getComputedStyle(document.body), navy = (css.getPropertyValue('--navy') || '#1f3864').trim();
+    const font = (w, s) => w + ' ' + s + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const fit = (t, w, s, max) => { x.font = font(w, s); while (x.measureText(t).width > max && s > 14) { s -= 2; x.font = font(w, s); } };
+    const centre = (t, y, w, s, col) => { fit(t, w, s, W - 100); x.fillStyle = col; x.textAlign = 'center'; x.fillText(t, W / 2, y); };
+    const round = (rx, ry, rw, rh, r) => { x.beginPath(); x.moveTo(rx + r, ry); x.arcTo(rx + rw, ry, rx + rw, ry + rh, r); x.arcTo(rx + rw, ry + rh, rx, ry + rh, r);
+      x.arcTo(rx, ry + rh, rx, ry, r); x.arcTo(rx, ry, rx + rw, ry, r); x.closePath(); };
+    // background: tower colour band on top, warm card below
+    x.fillStyle = '#f6f1e7'; x.fillRect(0, 0, W, H);
+    // header: the building photo under a tower-colour veil, round photo icon, name
+    const HH = 590;                                                     // header height
+    x.fillStyle = navy; x.fillRect(0, 0, W, HH);
+    if (imgOk(passBand)) { x.drawImage(passBand, 0, 0, W, HH); x.globalAlpha = .62; x.fillStyle = navy; x.fillRect(0, 0, W, HH); x.globalAlpha = 1; }
+    // the whole building (portrait photo, rounded, white frame)
+    const ph = 470, pw = imgOk(passIcon) ? Math.round(ph * passIcon.naturalWidth / passIcon.naturalHeight) : 273, px = (W - pw) / 2, py = 30;
+    round(px - 7, py - 7, pw + 14, ph + 14, 22); x.fillStyle = '#fff'; x.fill();
+    if (imgOk(passIcon)) { x.save(); round(px, py, pw, ph, 16); x.clip(); x.drawImage(passIcon, px, py, pw, ph); x.restore(); }
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 6;
+    centre('JANAKI RAMA TOWERS', 560, '800', 30, '#fff');
+    x.shadowColor = 'transparent'; x.shadowBlur = 0;
+    centre((me.name || me.loginId) + ' has invited you', 270 + Y, '700', 38, '#1f2937');
+    centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318 + Y, '500', 26, '#4b5563');
+    centre('Show this code to the security guard at the main gate', 380 + Y, '500', 24, '#6b7280');
+    // the code
+    round(110, 420 + Y, W - 220, 150, 26); x.fillStyle = navy; x.fill();
+    x.font = font('800', 96); x.fillStyle = '#fff'; x.textAlign = 'center';
+    const code = String(p.code), gap = 14; let cw = 0; for (const ch of code) cw += x.measureText(ch).width + gap; cw -= gap;
+    let cx = W / 2 - cw / 2; x.textAlign = 'left'; for (const ch of code) { x.fillText(ch, cx, 530 + Y); cx += x.measureText(ch).width + gap; }
+    // validity + place
+    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650 + Y, '700', 32, '#1f2937');
+    centre(p.multi ? 'Any number of entries' : 'One entry', 696 + Y, '500', 26, '#4b5563');
+    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750 + Y); x.lineTo(W - 110, 750 + Y); x.stroke();
+    centre('Janaki Rama Towers', 812 + Y, '700', 34, navy);
+    const t = String(p.flat || '').split('-');
+    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860 + Y, '600', 28, '#374151');
+    centre('Pass by JRT App', H - 50, '600', 20, '#9ca3af');
+    return new Promise(res => c.toBlob(res, 'image/png'));
+  }
+  async function sharePass(p) {
+    const text = passText(p);
+    try {
+      const blob = await passImage(p);
+      const file = new File([blob], 'JRT-gate-pass-' + p.code + '.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: `Gate pass for ${p.visitor}: code ${p.code}. Show it to the guard at the main gate.` });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }          // closed the share sheet
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  }
+
+  function showNewPass() {
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+    view.innerHTML = `
+      <h1>New gate pass</h1>
+      <div class="card">
+        <label for="pV">Visitor's name</label><input id="pV" placeholder="Ravi Kumar" autocapitalize="words">
+        <label for="pP">Purpose</label>
+        <select id="pP">${['Guest', 'Family', 'Cab / driver', 'Repair / service', 'Maid / cook', 'Other'].map(x => `<option>${x}</option>`).join('')}</select>
+        <label for="pD">Date</label><input id="pD" type="date" value="${today}" min="${today}">
+        <label for="pN">Valid for</label>
+        <select id="pN">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}">${n === 1 ? '1 day (one entry)' : n + ' days (any number of entries)'}</option>`).join('')}</select>
+        <button class="btn" id="pGo">Create pass</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = () => show('gate');
+    $('#pGo').onclick = async () => {
+      const b = $('#pGo'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const p = await api('gatePassCreate', { visitor: $('#pV').value, purpose: $('#pP').value, date: $('#pD').value, days: Number($('#pN').value) });
+        view.innerHTML = `
+          <h1>Gate pass ready ✅</h1>
+          <div class="card center"><div class="muted">${esc(p.visitor)} · ${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}</div>
+            <div class="big" style="font-size:40px;letter-spacing:6px;margin:10px 0">${esc(p.code)}</div>
+            <div class="muted">Send this code to your visitor. The guard checks it at the gate and lets them in.</div>
+            <img id="passPrev" alt="" style="width:100%;max-width:300px;border-radius:12px;margin-top:12px;box-shadow:0 2px 8px rgba(0,0,0,.15)" hidden>
+            <button class="btn" id="share">📤 Share on WhatsApp</button></div>
+          <button class="btn secondary" id="done">Done</button>`;
+        $('#share').onclick = () => sharePass(p);
+        passImage(p).then(b => { const im = $('#passPrev'); if (im && b) { im.src = URL.createObjectURL(b); im.hidden = false; } });
+        $('#done').onclick = () => show('gate');
+      } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+  }
+
+  // gate phone (login SECURITY): guard on duty + big buttons for the three cases
+  let board = null;
+  const guardName = () => { const g = localStorage.getItem(K('guard')) || ''; return me && me.guards.includes(g) ? g : ''; };
+  function startGuard() {
+    $('#topbar').hidden = false; $('#tabs').hidden = true;
+    $('#modeBadge').hidden = me.mode !== 'mock' && !window.JRT_INSTANCE;
+    $('#pageTitle').textContent = '· 🚪 Main gate';
+    setTheme('');
+    guardHome();
+  }
+  function setGuardTop() { $('#whoName').textContent = guardName() || 'Main gate'; $('#whoFlat').textContent = guardName() ? 'on duty' : ''; }
+  function guardPick() {
+    setGuardTop();
+    view.innerHTML = `<h1>Who is on duty?</h1>
+      ${me.guards.length ? `<div class="card">${me.guards.map(g => `<button class="btn" data-g="${esc(g)}">👮 ${esc(g)}</button>`).join('')}</div>`
+        : '<div class="card err">No guard names yet. Ask the admin to add them in the Setup tab (row "security", names separated by /).</div>'}`;
+    view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { localStorage.setItem(K('guard'), b.dataset.g); guardHome(); });
+  }
+  async function guardHome() {
+    if (!guardName()) return guardPick();
+    setGuardTop();
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    try { board = await api('gateBoard'); me.guards = board.guards; } catch (e) {
+      if (!token()) return showLogin(e.message);
+      view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
+      $('#retry').onclick = guardHome; return;
+    }
+    if (!guardName()) return guardPick();
+    const b = board;
+    view.innerHTML = `
+      <div class="row"><h1 style="margin:0">👮 ${esc(guardName())}</h1><button class="link" id="chg" style="color:var(--navy)">Change guard</button></div>
+      <div class="gate-big">
+        <button id="gCode"><span>🎫</span>Visitor <b>with code</b></button>
+        <button id="gWalk"><span>🚶</span>Visitor <b>no code</b></button>
+        <button id="gDel"><span>🛵</span><b>Delivery</b></button>
+      </div>
+      ${b.expected.length ? `<h2>✅ Expecting a delivery (send up)</h2><div class="card list">${b.expected.map(x => `<div class="item row">
+        <div><b>${esc(x.flat)}</b> <span class="muted">${esc(x.flatName)}</span>${x.what ? '<div class="muted">' + esc(x.what) + '</div>' : ''}</div><span class="muted">till ${esc(x.until)}</span></div>`).join('')}</div>` : ''}
+      ${b.inside.length ? `<h2>🏠 Visitors inside (${b.inside.length})</h2><div class="card list">${b.inside.map(x => `<div class="item row">
+        <div>${gateLine(x, true)}</div><button class="btn secondary small" data-exit="${esc(x.id)}">Left</button></div>`).join('')}</div>` : ''}
+      ${b.parcels.length ? `<h2>📦 Parcels at the gate (${b.parcels.length})</h2><div class="card list">${b.parcels.map(x => `<div class="item row">
+        <div>${gateLine(x, true)}</div><button class="btn secondary small" data-col="${esc(x.id)}">Handed over</button></div>`).join('')}</div>` : ''}
+      <h2>Today</h2>
+      ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
+      <button class="btn secondary" id="gRef">🔄 Refresh</button>`;
+    $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
+    $('#gRef').onclick = guardHome;
+    $('#gCode').onclick = guardCode;
+    $('#gWalk').onclick = () => guardFlat('walkin');
+    $('#gDel').onclick = () => guardFlat('delivery');
+    const run = async (btn, action, data, msg) => { btn.disabled = true; try { await api(action, Object.assign({ guard: guardName() }, data)); toast(msg); guardHome(); } catch (e) { toast(e.message); btn.disabled = false; } };
+    view.querySelectorAll('[data-exit]').forEach(x => x.onclick = () => run(x, 'gateExit', { id: x.dataset.exit }, 'Marked as left'));
+    view.querySelectorAll('[data-col]').forEach(x => x.onclick = () => run(x, 'gateCollected', { id: x.dataset.col }, 'Handed over ✅'));
+  }
+
+  function guardCode() {
+    view.innerHTML = `<h1>🎫 Visitor with code</h1>
+      <div class="card"><label for="c">6-digit code from the visitor</label>
+        <input id="c" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:6px;text-align:center" autofocus>
+        <button class="btn" id="chk">Check</button><div id="res"></div></div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = guardHome;
+    $('#c').onkeydown = e => { if (e.key === 'Enter') $('#chk').click(); };
+    $('#chk').onclick = async () => {
+      const btn = $('#chk'); btn.disabled = true;
+      try {
+        const r = await api('gateCheck', { code: $('#c').value });
+        const p = r.pass;
+        const info = p ? `<div style="margin-top:6px"><b>${esc(p.visitor)}</b> → flat <b>${esc(p.flat)}</b> <span class="muted">${esc(p.flatName || '')}</span></div>
+          <div class="muted">${esc(p.purpose || '')}${p.purpose ? ' · ' : ''}${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}${p.multi ? ' · multi-entry' : ''}</div>` : '';
+        $('#res').innerHTML = r.valid
+          ? `<div class="gate-res ok">✅ Valid pass${info}<button class="btn ok" id="letIn">Let in</button></div>`
+          : `<div class="gate-res bad">⛔ ${esc(r.reason)}${info}<div class="muted" style="margin-top:6px">Use "Visitor no code" to call the flat.</div></div>`;
+        if (r.valid) $('#letIn').onclick = async () => {
+          $('#letIn').disabled = true;
+          try { await api('gateEntry', { passId: p.id, guard: guardName() }); toast('Entry recorded ✅ - the flat is told'); guardHome(); }
+          catch (e) { toast(e.message); $('#letIn').disabled = false; }
+        };
+      } catch (e) { $('#res').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+      btn.disabled = false;
+    };
+  }
+
+  // walk-in visitor / delivery: which flat -> names, call buttons, preference -> outcome
+  function guardFlat(kind) {
+    const del = kind === 'delivery';
+    const companies = ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'UrbanClap', 'Courier', 'Milk / paper', 'Other'];
+    view.innerHTML = `<h1>${del ? '🛵 Delivery' : '🚶 Visitor without code'}</h1>
+      <div class="card">
+        ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+              : `<label for="nm">Visitor's name</label><input id="nm" autocapitalize="words">`}
+        <label for="fl">Flat</label>
+        <select id="fl"><option value="">- choose the flat -</option>${(board && board.flats || []).map(g => `<optgroup label="${g.tower === 'T1' ? 'Tower 1' : 'Tower 2'}">${g.flats.map(f =>
+          `<option value="${esc(f.flat)}">${esc(f.flat)} · ${esc(f.name || '')}</option>`).join('')}</optgroup>`).join('')}</select>
+        <button class="btn" id="find">Find flat</button><div class="err" id="err"></div>
+      </div><div id="res"></div>
+      <button class="btn secondary" id="back">Back</button>`;
+    let company = '';
+    $('#back').onclick = guardHome;
+    view.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      company = b.dataset.c === 'Other' ? (prompt('Company name') || 'Other') : b.dataset.c;
+      view.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    $('#fl').onchange = () => { if ($('#fl').value) $('#find').click(); };   // choosing the flat shows it at once
+    $('#find').onclick = async () => {
+      $('#err').textContent = '';
+      if (!$('#fl').value) { $('#err').textContent = 'Choose the flat.'; return; }
+      if (del && !company) { $('#err').textContent = 'Choose the company.'; return; }
+      if (!del && !$('#nm').value.trim()) { $('#err').textContent = "Enter the visitor's name."; return; }
+      const btn = $('#find'); btn.disabled = true;
+      try {
+        const f = await api('gateFlat', { flat: $('#fl').value });
+        let called = false;
+        const pref = f.pref;
+        const advice = del ? (pref.expecting ? `<div class="gate-res ok">✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} till ${esc(pref.expecting.until)} - <b>send up</b></div>`
+          : `<div class="gate-res ${pref.delivery === 'allow' ? 'ok' : pref.delivery === 'gate' ? 'warn' : 'call'}">Resident says: <b>${esc(pref.label)}</b></div>`)
+          : '<div class="gate-res call">📞 Call the flat and ask</div>';
+        const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
+        $('#res').innerHTML = `<div class="card">
+          <div><b>${esc(f.flat)}</b> · ${esc(f.name)}</div>${advice}
+          <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small secondary" data-call href="tel:${esc(c.tel)}">📞 ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
+            : '<span class="muted">No phone number in Setup</span>'}</div>
+          <div class="actions" style="margin-top:14px">${del
+            ? [['sent', 'ok', '🛵 Sent up'], ['kept', '', '📦 Keep at gate'], ['denied', 'bad', '⛔ Sent back']].map(([a, c, l]) =>
+                `<button class="btn small ${c}" data-act="${a}" style="${a === rec ? 'outline:3px solid #f59e0b' : ''}">${l}</button>`).join('')
+            : [['allowed', 'ok', '✅ Let in'], ['denied', 'bad', '⛔ Not allowed'], ['noanswer', '', '📵 No answer']].map(([a, c, l]) =>
+                `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div></div>`;
+        $('#res').querySelectorAll('[data-call]').forEach(a => a.addEventListener('click', () => { called = true; }));
+        $('#res').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+          b.disabled = true;
+          try {
+            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, result: b.dataset.act, called });
+            else await api('gateWalkin', { guard: guardName(), flat: f.flat, name: $('#nm').value, outcome: b.dataset.act, called });
+            toast('Saved ✅ - the flat is told'); guardHome();
+          } catch (e) { toast(e.message); b.disabled = false; }
+        });
+      } catch (e) { $('#err').textContent = e.message; }
+      btn.disabled = false;
+    };
+  }
+
+  // Admin > Gate: full log
+  async function renderGateLog(sub) {
+    const r = await api('gateLog', { days: 7 });
+    view.innerHTML = `<h1>Admin · Gate log</h1>${sub}
+      <p class="muted">Last ${r.days} days, both towers (${r.rows.length} entries).</p>
+      ${r.rows.length ? `<div class="card list">${r.rows.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+  }
+
+  // ---------------------------------------------------------------- start
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (mustInstall()) {
+    showInstallGate();          // phone browser tab: install first (the installed app opens normally)
+  } else if (token()) {
+    api('me').then(m => { me = m; startApp(); }).catch(e => showLogin(token() ? e.message : ''));
+  } else {
+    showLogin();
+  }
+})();
