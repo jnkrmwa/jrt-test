@@ -1248,6 +1248,27 @@
   const passChip = s => ({ active: '<span class="chip ok">Valid</span>', upcoming: '<span class="chip warn">Upcoming</span>', used: '<span class="chip">Used</span>',
     expired: '<span class="chip">Expired</span>', cancelled: '<span class="chip bad">Cancelled</span>' }[s] || '');
 
+  // admins + Association: the guard's delivery company buttons (Gate page)
+  async function companyEditor() {
+    const box = $('#coEdit');
+    let c;
+    try { c = await api('gateCompanies', {}); } catch (e) { return; }            // older server: no list to edit
+    if (!c.canEdit || !document.body.contains(box)) return;
+    box.innerHTML = `<h2>🛵 Delivery companies (guard's list)</h2><div class="card">
+        <div class="filters">${c.companies.map(n => `<span class="chip">${esc(n)} <a href="#" data-corm="${esc(n)}" title="Remove" style="text-decoration:none">✕</a></span>`).join('')}</div>
+        <div class="row" style="margin-top:8px;gap:8px"><input id="coNew" maxlength="25" placeholder="New company, e.g. Dunzo" style="flex:1">
+          <button class="btn small" id="coAdd">➕ Add</button></div>
+        <div class="hint">The guard sees these buttons (plus "Other") when a delivery comes. Admins and association members can change them.</div></div>`;
+    const save = async (op, name, el) => {
+      if (el) el.disabled = true;
+      try { await api('gateCompanies', { op, name }); toast(op === 'add' ? 'Added ✅' : 'Removed'); companyEditor(); }
+      catch (e) { toast(e.message); if (el) el.disabled = false; }
+    };
+    $('#coAdd').onclick = () => save('add', $('#coNew').value.trim(), $('#coAdd'));
+    box.querySelectorAll('[data-corm]').forEach(a => a.onclick = e => { e.preventDefault();
+      if (confirm('Remove ' + a.dataset.corm + ' from the guard\'s list?')) save('remove', a.dataset.corm); });
+  }
+
   // residents (owners + tenants): passes, delivery preference, parcels, log
   async function renderGate() {
     const r = await api('gateMine');
@@ -1273,6 +1294,7 @@
         <label>Other deliveries</label>
         <div class="seg wrap">${Object.entries(r.prefs).map(([k, l]) => `<button data-pref="${esc(k)}" class="${k === pref.delivery ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
       </div>
+      <div id="coEdit"></div>
       <h2>My gate passes</h2>
       ${r.passes.length ? `<div class="card list">${r.passes.map(p => `<div class="item">
         <div class="row"><b>${esc(p.visitor)}</b>${passChip(p.status)}</div>
@@ -1290,6 +1312,7 @@
     if ($('#expOff')) $('#expOff').onclick = () => run($('#expOff'), () => api('gateExpect', { minutes: 0 }));
     view.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => run(b, () => api('gatePref', { delivery: b.dataset.pref }), 'Saved ✅'));
     view.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('Cancel this gate pass?')) run(b, () => api('gatePassCancel', { id: b.dataset.cancel }), 'Pass cancelled'); });
+    if (me.isAdmin || (me.groups || []).includes('Association')) companyEditor();
     const byId = {}; r.passes.forEach(p => { byId[p.id] = p; });
     view.querySelectorAll('[data-share]').forEach(b => b.onclick = () => sharePass(Object.assign({ flat: r.flat }, byId[b.dataset.share])));
   }
@@ -1478,7 +1501,9 @@
   // walk-in visitor / delivery: which flat -> names, call buttons, preference -> outcome
   function guardFlat(kind) {
     const del = kind === 'delivery';
-    const companies = ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'UrbanClap', 'Courier', 'Milk / paper', 'Other'];
+    // from the app sheet (admins + Association edit them on their Gate page); fixed list on an older server
+    const companies = ((board && board.companies) || ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'UrbanClap', 'Courier', 'Milk / paper'])
+      .filter(c => c !== 'Other').concat('Other');
     view.innerHTML = `<h1>${del ? '🛵 Delivery' : '🚶 Visitor without code'}</h1>
       <div class="card">
         ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
