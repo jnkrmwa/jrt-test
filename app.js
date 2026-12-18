@@ -149,6 +149,7 @@
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
     $('#tabs [data-tab="gate"]').hidden = !me.gate;          // only once the server has the gate pass (me.gate)
+    fitTabs();
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
     show([...(me.gate ? ['gate'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
          && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
@@ -157,6 +158,15 @@
   }
 
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+  // all tabs on screen, no sideways scrolling: one row up to 6 tabs, else two even rows (admin 10 = 5+5, member 8 = 4+4);
+  // the page keeps enough room at the bottom so the last card is not hidden behind the tabs
+  function fitTabs() {
+    const n = [...document.querySelectorAll('#tabs button')].filter(b => !b.hidden).length || 1;
+    const tabs = $('#tabs');
+    tabs.style.setProperty('--cols', n <= 6 ? n : Math.ceil(n / 2));
+    requestAnimationFrame(() => { const h = tabs.offsetHeight; if (h) document.documentElement.style.setProperty('--tabs-h', h + 'px'); });
+  }
+  window.addEventListener('resize', fitTabs);
   $('#logoutBtn').onclick = async () => {
     await pushOff();
     try { await api('logout'); } catch (e) { /* ignore */ }
@@ -474,7 +484,7 @@
         <div id="xPrev"></div>
         <button class="btn" id="xSave">${saveLabel}</button>
         <div class="err" id="err"></div>
-        ${f.needsApproval && !x ? '<p class="hint">An admin checks it first; you get a WhatsApp message when it is approved.</p>' : ''}
+        ${f.needsApproval && !x ? '<p class="hint">Another admin or association member approves it first; you get a message when it is approved.</p>' : ''}
       </div>
       <button class="btn secondary" id="xBack">Cancel</button>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });

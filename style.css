@@ -115,10 +115,11 @@ label.check input { width: 20px; height: 20px; flex: none; }
 #tabs .badge { position: absolute; top: 4px; left: 50%; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; font-weight: 700; box-sizing: border-box; }
 
-/* bottom tabs: scroll sideways when there are many */
-#tabs { overflow-x: auto; scrollbar-width: none; }
-#tabs::-webkit-scrollbar { display: none; }
-#tabs button { flex: 1 0 auto; min-width: 62px; padding-left: 4px; padding-right: 4px; }
+/* bottom tabs: all on screen (no sideways scroll) - a grid, one row up to 6 tabs, else two rows (fitTabs in app.js sets --cols) */
+#tabs { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); }
+#tabs button { min-width: 0; padding: 6px 2px 7px; font-size: 11px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabs button span { font-size: 20px; line-height: 1.2; }
+main { padding-bottom: calc(var(--tabs-h, 64px) + 24px); }
 /* gate */
 .seg.wrap { flex-wrap: wrap; }
 .seg.wrap button { flex: 1 1 30%; font-size: 14px; }
