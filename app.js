@@ -324,10 +324,14 @@
       </div></div>`;
   }
 
+  let expDays = 30;                      // Expenses list: last N days (+30 per "Show older"); waiting-for-transfer ones always shown
   async function renderExpenses() {
     const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
       (me.canAddExpense || me.canApproveExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
     const seg = towerSeg(r.tower);
+    const cutoff = Date.now() - expDays * 864e5;
+    const shownExp = r.expenses.filter(e => !e.transferred || !e.ts || e.ts >= cutoff);   // undated rows: always shown (cannot be put in a month)
+    const olderCount = r.expenses.length - shownExp.length;
     const admin = q && q.isAdmin;
     reqById = {};
     if (q) q.pending.concat(q.recent).forEach(x => { reqById[x.id] = x; });
@@ -341,10 +345,10 @@
       ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
       ${reqHtml}
       ${r.expenses.length ? `<div class="card ledger-card">
-        <div class="row ledger-title"><b>All expenses</b><span class="muted">newest first</span></div>
+        <div class="row ledger-title"><b>Expenses · last ${expDays} days</b><span class="muted">newest first</span></div>
         <div class="ledger-wrap"><table class="ledger exp">
           <thead><tr><th class="d">Date</th><th>Description</th><th>Paid by</th><th class="n">Amount</th><th class="s" title="Transferred">✓</th></tr></thead>
-          <tbody>${r.expenses.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
+          <tbody>${shownExp.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
             <td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))}</td>
             <td>${esc(e.description)}${e.note ? `<div class="sub">📝 ${esc(e.note)}</div>` : ''}</td>
             <td class="who">${esc(e.paidBy)}</td>
@@ -354,8 +358,10 @@
           ${r.pendingCount ? `<tfoot><tr><td class="d"></td><td colspan="2">⏳ Waiting for transfer (${r.pendingCount})</td>
             <td class="n">${Math.round(r.pendingAmount).toLocaleString('en-IN')}</td><td></td></tr></tfoot>` : ''}
         </table></div>
-        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · ⏳ = waiting for transfer</div>
+        ${olderCount ? `<button class="btn secondary" id="expOlder" style="margin-top:10px">⬇ Show older (30 more days) · ${olderCount} older</button>` : ''}
+        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · ⏳ = waiting for transfer (always shown, even if older)</div>
       </div>` : '<div class="card muted">No expenses.</div>'}`;
+    if ($('#expOlder')) $('#expOlder').onclick = () => { const y = window.scrollY; expDays += 30; show('expenses').then(() => window.scrollTo(0, y)); };
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
     if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
     bindRequestButtons(() => show('expenses'));
