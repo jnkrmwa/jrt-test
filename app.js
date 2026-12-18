@@ -1267,7 +1267,7 @@
   const bLine = (x, l) => x ? `<div class="muted" style="font-size:13px">${esc(l || x.label)} · ${esc(x.day)} <span style="opacity:.75">(${bAgo(x.ago)})</span></div>` : '';
 
   // ---- Building step 2: Tasks
-  let bldTF = 'active', bldOpenTask = '';
+  let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
   function bldTop(tower) {
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
@@ -1292,7 +1292,7 @@
     const who = w => w ? esc(w.label) : '';
     const card = t => {
       const open = bldOpenTask === t.id;
-      const badges = [t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
+      const badges = [t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
         `<span class="chip ${t.status === 'done' ? 'ok' : ''}">${esc(t.statusLabel)}</span>`].join(' ');
       const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">⏰ Due ${esc(t.dueDay)} · overdue</b>` : `📅 Due ${esc(t.dueDay)}`) : '',
         t.assigned ? `👤 ${who(t.assigned)}` : (act(t) ? '👤 Nobody yet' : ''), t.comments.length ? `💬 ${t.comments.length}` : ''].filter(Boolean).join(' · ');
@@ -1322,7 +1322,7 @@
         <div style="margin:4px 0">${badges}</div><div class="muted" style="font-size:13px">${meta}</div></div>${body}</div>`;
     };
     view.innerHTML = bldTop(tower) +
-      `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
+      `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : r.canHelp ? '<button class="btn add-btn" id="tReport">⚠️ Report a problem</button><div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>' : ''}
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}</div>
       ${list.length ? `<div class="card list">${list.map(card).join('')}</div>` :
         `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.' }[bldTF]}</div>`}
@@ -1330,6 +1330,8 @@
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
+    if ($('#tReport')) $('#tReport').onclick = () => showTaskForm(r, null, true);
+    if (bldReportNow) { bldReportNow = false; if (r.canHelp && !r.canManage) return showTaskForm(r, null, true); }
     const byId = {}; r.tasks.forEach(t => { byId[t.id] = t; });
     const act2 = async (data, b, msg) => { if (b) b.disabled = true;
       try { await api('buildingTaskAction', data); toast(msg); show('building'); } catch (e) { toast(e.message); if (b) b.disabled = false; } };
@@ -1360,24 +1362,26 @@
     });
   }
 
-  function showTaskForm(r, t) {
-    view.innerHTML = `<h1>${t ? 'Edit task' : 'New task'} · ${towerName(r.tower)}</h1><div class="card">
-      <label for="kT">What needs to be done</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="e.g. Diesel for generator">
+  function showTaskForm(r, t, report) {
+    report = report || (t && t.reported && !r.canManage);
+    view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
+      <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       <label for="kA">Related to (optional)</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
-      <label for="kDue">Due date (optional)</label><input id="kDue" type="date" value="${esc(t ? t.due : '')}">
+      ${report ? '' : `<label for="kDue">Due date (optional)</label><input id="kDue" type="date" value="${esc(t ? t.due : '')}">`}
       ${r.canManage ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
-      <label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>
+      ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
-      <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
+      <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
     $('#kBack').onclick = () => show('building');
     $('#kSave').onclick = async () => {
       const b = $('#kSave'); b.disabled = true; $('#kErr').textContent = '';
       try {
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value,
-          due: $('#kDue').value, assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '', help: $('#kH').checked });
-        bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : 'Task added ✅'); show('building');
+          due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
+          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report });
+        bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
       } catch (e) { $('#kErr').textContent = e.message; b.disabled = false; }
     };
   }
@@ -1539,7 +1543,7 @@
         ${q ? '<button class="btn small secondary" id="bClr">✕ Clear</button>' : ''}</div>
       ${q ? (found.length ? `<div class="hint">${found.length} found</div><div class="card list">${byMonth(found, true)}</div>` : '<div class="card muted">No entries match.</div>')
           : `<div class="card list">${r.cards.map(cardHtml).join('')}${removedCard}</div>
-             ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : ''}`}
+             ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : '<button class="btn add-btn" id="bReport">⚠️ Report a problem</button>'}`}
       ${r.canAssets ? bldAssetEditor(r) : ''}
       <p class="hint">Tap an item to see its log. Everyone in the tower can read the log. Association members, committee members and admins add entries.</p>`;
     bindBldTop();
@@ -1547,6 +1551,7 @@
       const id = el.dataset.bcard; bldOpen.has(id) ? bldOpen.delete(id) : bldOpen.add(id); show('building'); });
     view.querySelectorAll('[data-badd]').forEach(b => b.onclick = () => { bldAsset = b.dataset.badd; showBuildingForm(r, null); });
     if ($('#bClr')) $('#bClr').onclick = () => { bldQ = ''; show('building'); };
+    if ($('#bReport')) $('#bReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
     let qt = null;
     $('#bQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { bldQ = e.target.value; const pos = e.target.selectionStart;
       show('building').then(() => { const i = $('#bQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
