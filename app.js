@@ -623,6 +623,23 @@
     });
   }
 
+  // bank vs JRT books (Association of the tower + admins only - the server sends it only to them)
+  function reconCard(x) {
+    if (!x) return '';
+    const n = v => (v === null || v === undefined ? '–' : rupees(Math.round(v * 100) / 100));
+    const ok = x.difference !== null && Math.abs(x.difference) < 1;
+    return `<div class="card ledger-card" style="border-left:4px solid ${ok ? 'var(--ok)' : 'var(--bad)'}">
+      <div class="row ledger-title"><b>🏦 Bank vs JRT accounts</b>${ok ? '<span class="chip ok">✅ Matched</span>' : '<span class="chip bad">⚠️ Difference</span>'}</div>
+      <div class="ledger-wrap"><table class="ledger summary"><tbody>
+        <tr><td>Balance in bank account</td><td class="n">${n(x.bank)}</td></tr>
+        <tr><td>Amount as per JRT data</td><td class="n">${n(x.books)}</td></tr>
+        ${x.adjustment ? `<tr><td>Adjustment</td><td class="n">${n(x.adjustment)}</td></tr>` : ''}
+        <tr class="tot"><td>Difference</td><td class="n ${ok ? 'in' : 'out'}">${n(x.difference)}</td></tr>
+      </tbody></table></div>
+      <div class="hint" style="padding:6px 4px 0">As of today, from the balance sheet. Should be ₹0 after the month-end clearance. Visible to association members only.</div>
+    </div>`;
+  }
+
   // ---------------------------------------------------------------- balance sheet (one month)
   const amt = n => (n === null || n === undefined ? '' : rupees(n));
   async function renderBalance() {
@@ -657,6 +674,7 @@
         <thead><tr><th>Balances today</th><th class="n">₹</th></tr></thead>
         <tbody>${r.summary.map(x => `<tr class="${/total/i.test(x.label) ? 'tot' : ''}"><td>${esc(x.label)}</td><td class="n">${Math.round(x.value).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
         </table></div></div>` : ''}
+      ${reconCard(r.reconcile)}
       ${r.sections.map(sec).join('')}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
     if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
