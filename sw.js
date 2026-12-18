@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v87';
+const CACHE = 'jrt-shell-v88';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 // the API address for the popup buttons (config.js sets window.JRT_API_URL; there is no window in a service worker)

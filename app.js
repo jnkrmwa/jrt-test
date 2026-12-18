@@ -225,6 +225,7 @@
       ${waiting.length ? `<h2>🔔 Waiting for you (${waiting.length})</h2>
         <div class="card list">${waiting.map(x => reqCard(x, true, true)).join('')}</div>` : ''}
       ${duesCard(dues)}
+      ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
       <h2>My payments</h2>
       ${payTable(pay.payments.slice(0, 12), '')}
       ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
@@ -233,6 +234,7 @@
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+    if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
     bindRequestButtons(() => show('home'));
     renderInstall();
     renderPush();
@@ -1322,7 +1324,8 @@
         <div style="margin:4px 0">${badges}</div><div class="muted" style="font-size:13px">${meta}</div></div>${body}</div>`;
     };
     view.innerHTML = bldTop(tower) +
-      `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : r.canHelp ? '<button class="btn add-btn" id="tReport">⚠️ Report a problem</button><div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>' : ''}
+      `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
+      ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}</div>
       ${list.length ? `<div class="card list">${list.map(card).join('')}</div>` :
         `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.' }[bldTF]}</div>`}
@@ -1331,7 +1334,7 @@
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
     if ($('#tReport')) $('#tReport').onclick = () => showTaskForm(r, null, true);
-    if (bldReportNow) { bldReportNow = false; if (r.canHelp && !r.canManage) return showTaskForm(r, null, true); }
+    if (bldReportNow) { bldReportNow = false; if (r.canHelp) return showTaskForm(r, null, true); }
     const byId = {}; r.tasks.forEach(t => { byId[t.id] = t; });
     const act2 = async (data, b, msg) => { if (b) b.disabled = true;
       try { await api('buildingTaskAction', data); toast(msg); show('building'); } catch (e) { toast(e.message); if (b) b.disabled = false; } };
@@ -1369,7 +1372,7 @@
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       <label for="kA">Related to (optional)</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${report ? '' : `<label for="kDue">Due date (optional)</label><input id="kDue" type="date" value="${esc(t ? t.due : '')}">`}
-      ${r.canManage ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
+      ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
@@ -1543,7 +1546,8 @@
         ${q ? '<button class="btn small secondary" id="bClr">✕ Clear</button>' : ''}</div>
       ${q ? (found.length ? `<div class="hint">${found.length} found</div><div class="card list">${byMonth(found, true)}</div>` : '<div class="card muted">No entries match.</div>')
           : `<div class="card list">${r.cards.map(cardHtml).join('')}${removedCard}</div>
-             ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : '<button class="btn add-btn" id="bReport">⚠️ Report a problem</button>'}`}
+             ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : ''}
+             <button class="btn ${r.canEdit ? 'secondary' : 'add-btn'}" id="bReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>`}
       ${r.canAssets ? bldAssetEditor(r) : ''}
       <p class="hint">Tap an item to see its log. Everyone in the tower can read the log. Association members, committee members and admins add entries.</p>`;
     bindBldTop();
