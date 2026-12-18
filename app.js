@@ -148,7 +148,8 @@
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
-    $('#tabs [data-tab="gate"]').hidden = !me.gate;          // only once the server has the gate pass (me.gate)
+    $('#tabs [data-tab="gate"]').hidden = !me.gate;
+    $('#tabs [data-tab="building"]').hidden = !me.building;     // only once the server has the Building tab (me.building)          // only once the server has the gate pass (me.gate)
     fitTabs();
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
     show([...(me.gate ? ['gate'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
@@ -178,11 +179,11 @@
     if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
-      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', bank: '🏦 Bank Account', dues: '💰 Dues', admin: '🛠️ Admin' };
+      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', building: '🏢 Building', bank: '🏦 Bank Account', dues: '💰 Dues', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
-    view.dataset.tower = ['grid', 'balance', 'expenses', 'admin'].includes(t) ? (expTower || me.tower) : me.tower;
+    view.dataset.tower = ['grid', 'balance', 'expenses', 'admin', 'building'].includes(t) ? (expTower || me.tower) : me.tower;
     try {
       if (t === 'home') await renderHome();
       if (t === 'payments') await renderPayments();
@@ -195,6 +196,7 @@
       if (t === 'notices') await renderNotices();
       if (t === 'temple') await renderTemple();
       if (t === 'gate') await renderGate();
+      if (t === 'building') await renderBuilding();
     } catch (e) {
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
@@ -1254,6 +1256,119 @@
   }
   const passChip = s => ({ active: '<span class="chip ok">Valid</span>', upcoming: '<span class="chip warn">Upcoming</span>', used: '<span class="chip">Used</span>',
     expired: '<span class="chip">Expired</span>', cancelled: '<span class="chip bad">Cancelled</span>' }[s] || '');
+
+  // ---------------------------------------------------------------- Building tab (step 1: building diary + asset cards)
+  let bldSec = 'log', bldAsset = '', bldQ = '';
+  const bStatus = c => ({ ok: '<span class="chip ok">✅ OK</span>', soon: `<span class="chip warn">⚠️ Due in ${c.dueIn} d</span>`,
+    overdue: `<span class="chip bad">❌ Overdue ${-c.dueIn} d</span>`, unknown: '<span class="chip">No service logged</span>' }[c.status] || '');
+  const bAgo = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago';
+  const bLine = (x, l) => x ? `<div class="muted" style="font-size:13px">${esc(l || x.label)} · ${esc(x.day)} <span style="opacity:.75">(${bAgo(x.ago)})</span></div>` : '';
+
+  async function renderBuilding() {
+    const tower = expTower || me.tower;
+    const secs = `<div class="seg" style="margin-bottom:12px">
+      <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
+      <button disabled title="Coming next">✅ Tasks <small>(soon)</small></button>
+      <button disabled title="Coming next">📞 Services <small>(soon)</small></button></div>`;
+    const r = await api('buildingLog', { tower });
+    const cards = r.cards.map(c => `<div class="item bcard${bldAsset === c.id ? ' on' : ''}" data-basset="${esc(c.id)}">
+        <div class="row"><b>${esc(c.icon)} ${esc(c.name)}</b>${bStatus(c)}</div>
+        ${bLine(c.service, '🔧 Last service')}${bLine(c.diesel)}${bLine(c.battery)}${!c.service && c.repair ? bLine(c.repair) : ''}
+        ${!c.count ? '<div class="muted" style="font-size:13px">Nothing logged yet</div>' : ''}
+        ${c.interval ? `<div class="hint" style="margin:2px 0 0">Service every ${c.interval} days</div>` : ''}</div>`).join('');
+    const q = bldQ.trim().toLowerCase();
+    const list = r.entries.filter(e => (!bldAsset || e.assetId === bldAsset) &&
+      (!q || [e.asset, e.kindLabel, e.notes, e.doneBy, e.byName].join(' ').toLowerCase().includes(q)));
+    let month = '';
+    const items = list.map(e => {
+      const head = e.month !== month ? `<div class="bmonth">${esc(month = e.month)}</div>` : '';
+      return head + `<div class="item">
+        <div class="row"><b>${esc(e.kindLabel)} · ${esc(e.icon)} ${esc(e.asset)}</b>${e.cost ? `<span class="amt">${rupees(e.cost)}</span>` : ''}</div>
+        <div class="muted" style="font-size:13px">${esc(e.when)}${e.litres ? ' · ' + e.litres + ' L' : ''}${e.doneBy ? ' · by ' + esc(e.doneBy) : ''}</div>
+        ${e.notes ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(e.notes)}</div>` : ''}
+        <div class="row" style="margin-top:4px"><span class="hint" style="margin:0">Written by ${esc(e.byName || e.by)}${e.edited ? ' · edited' : ''}</span>
+          ${e.canEdit ? `<span><button class="btn small secondary" data-bedit="${esc(e.id)}">✏️</button> <button class="btn small secondary" data-bdel="${esc(e.id)}">🗑️</button></span>` : ''}</div>
+      </div>`;
+    }).join('');
+    view.innerHTML = `<h1>Building · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}${secs}
+      <div class="card list">${cards}</div>
+      ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : ''}
+      <div class="row" style="gap:8px;margin:12px 0 6px"><input id="bQ" placeholder="🔍 Search the log (e.g. diesel, battery, Ramesh)" value="${esc(bldQ)}" style="flex:1">
+        ${bldAsset ? '<button class="btn small secondary" id="bAll">Show all</button>' : ''}</div>
+      ${bldAsset ? `<div class="hint">Showing ${esc((r.cards.find(c => c.id === bldAsset) || {}).name || '')} only - tap the card again or Show all.</div>` : ''}
+      ${list.length ? `<div class="card list">${items}</div>` : `<div class="card muted">${r.entries.length ? 'No entries match.' : 'The building log is empty. Association and committee members can add entries.'}</div>`}
+      ${r.canAssets ? bldAssetEditor(r) : ''}
+      <p class="hint">Everyone in the tower can read the log. Association members, committee members and admins add entries.</p>`;
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; show('building'); });
+    view.querySelectorAll('[data-basset]').forEach(el => el.onclick = () => { bldAsset = bldAsset === el.dataset.basset ? '' : el.dataset.basset; show('building'); });
+    if ($('#bAll')) $('#bAll').onclick = () => { bldAsset = ''; show('building'); };
+    let qt = null;
+    $('#bQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { bldQ = e.target.value; const pos = e.target.selectionStart;
+      show('building').then(() => { const i = $('#bQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
+    if ($('#bAdd')) $('#bAdd').onclick = () => showBuildingForm(r, null);
+    const byId = {}; r.entries.forEach(e => { byId[e.id] = e; });
+    view.querySelectorAll('[data-bedit]').forEach(b => b.onclick = () => showBuildingForm(r, byId[b.dataset.bedit]));
+    view.querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this log entry?')) return;
+      b.disabled = true;
+      try { await api('buildingLogDelete', { id: b.dataset.bdel }); toast('Deleted'); show('building'); } catch (e) { toast(e.message); b.disabled = false; }
+    });
+    bindAssetEditor(r);
+  }
+
+  function bldAssetEditor(r) {
+    return `<details class="card" style="margin-top:12px"><summary><b>⚙️ Items and service intervals</b></summary>
+      <div class="list" style="margin-top:8px">${r.cards.map(c => `<div class="item row" style="gap:6px">
+        <span style="flex:1">${esc(c.icon)} ${esc(c.name)}</span>
+        <input type="number" min="0" max="3650" value="${c.interval || 0}" data-bint="${esc(c.id)}" style="width:80px" title="Service every N days (0 = no reminder)">
+        <span class="muted" style="font-size:12px">days</span>
+        <button class="btn small secondary" data-bsave="${esc(c.id)}">Save</button>
+        <button class="btn small secondary" data-brm="${esc(c.id)}" title="Remove">✕</button></div>`).join('')}</div>
+      <div class="row" style="gap:6px;margin-top:10px">
+        <input id="baIcon" maxlength="4" placeholder="🏢" style="width:56px;text-align:center">
+        <input id="baName" maxlength="40" placeholder="New item, e.g. Borewell motor" style="flex:1">
+        <input id="baInt" type="number" min="0" max="3650" placeholder="days" style="width:76px">
+        <button class="btn small" id="baAdd">➕</button></div>
+      <div class="hint">Service interval in days: the card shows ⚠️ / ❌ when a service, inspection or cleaning is due. 0 = no reminder. Admins and association members can change this list.</div></details>`;
+  }
+  function bindAssetEditor(r) {
+    const run = async (data, b, msg) => { if (b) b.disabled = true;
+      try { await api('buildingAsset', Object.assign({ tower: r.tower }, data)); toast(msg); show('building'); } catch (e) { toast(e.message); if (b) b.disabled = false; } };
+    view.querySelectorAll('[data-bsave]').forEach(b => b.onclick = () => run({ op: 'edit', id: b.dataset.bsave,
+      interval: view.querySelector(`[data-bint="${b.dataset.bsave}"]`).value }, b, 'Saved ✅'));
+    view.querySelectorAll('[data-brm]').forEach(b => b.onclick = () => { if (confirm('Remove this item? Its old log entries stay.')) run({ op: 'remove', id: b.dataset.brm }, b, 'Removed'); });
+    if ($('#baAdd')) $('#baAdd').onclick = () => run({ op: 'add', icon: $('#baIcon').value.trim(), name: $('#baName').value.trim(), interval: $('#baInt').value }, $('#baAdd'), 'Added ✅');
+  }
+
+  function showBuildingForm(r, x) {
+    const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    let kind = x ? x.kind : 'service';
+    view.innerHTML = `<h1>${x ? 'Edit log entry' : 'Add log entry'} · ${towerName(r.tower)}</h1>
+      <div class="card">
+        <label for="fA">For</label>
+        <select id="fA">${r.cards.map(c => `<option value="${esc(c.id)}" ${(x ? x.assetId : bldAsset) === c.id ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
+        <label>What was done</label>
+        <div class="filters" id="fK">${Object.entries(r.kinds).map(([k, l]) => `<button class="chip ${k === kind ? 'on' : ''}" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+        <label for="fD">Date and time</label><input id="fD" type="datetime-local" max="${now}" value="${esc(x ? x.iso : now)}">
+        <div id="fLit" ${kind === 'diesel' ? '' : 'hidden'}><label for="fL">Litres</label><input id="fL" type="number" inputmode="decimal" min="0" step="0.5" value="${x && x.litres ? x.litres : ''}" placeholder="e.g. 50"></div>
+        <label for="fC">Cost ₹ (optional)</label><input id="fC" type="number" inputmode="decimal" min="0" value="${x && x.cost ? x.cost : ''}" placeholder="e.g. 4600">
+        <label for="fB">Done by (optional)</label><input id="fB" maxlength="80" value="${esc(x ? x.doneBy : '')}" placeholder="e.g. Sri Sai Generators / watchman Ramu">
+        <label for="fN">Notes</label><textarea id="fN" maxlength="1000" placeholder="e.g. Oil and filter changed. Next service due in June.">${esc(x ? x.notes : '')}</textarea>
+        <div class="err" id="fErr"></div>
+        <div class="actions"><button class="btn" id="fSave">${x ? 'Save changes' : 'Add to log'}</button><button class="btn secondary" id="fBack">Cancel</button></div>
+      </div>`;
+    view.querySelectorAll('#fK [data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k;
+      view.querySelectorAll('#fK [data-k]').forEach(o => o.classList.toggle('on', o === b)); $('#fLit').hidden = kind !== 'diesel'; });
+    $('#fBack').onclick = () => show('building');
+    $('#fSave').onclick = async () => {
+      const b = $('#fSave'); b.disabled = true; $('#fErr').textContent = '';
+      try {
+        await api('buildingLogSave', { tower: r.tower, id: x ? x.id : '', assetId: $('#fA').value, kind, date: $('#fD').value,
+          litres: kind === 'diesel' ? $('#fL').value : '', cost: $('#fC').value, doneBy: $('#fB').value, notes: $('#fN').value });
+        toast(x ? 'Saved ✅' : 'Added to the log ✅'); show('building');
+      } catch (e) { $('#fErr').textContent = e.message; b.disabled = false; }
+    };
+  }
 
   // admins + Association: the guard's delivery company buttons (Gate page)
   async function companyEditor() {

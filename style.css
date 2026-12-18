@@ -147,3 +147,9 @@ main { padding-bottom: calc(var(--tabs-h, 64px) + 24px); }
 .gate-res.warn { background: var(--warnbg); color: var(--warn); } .gate-res.call { background: var(--tint); color: var(--navy); }
 .gate-res .muted { font-weight: 400; }
 a.btn { text-decoration: none; text-align: center; }
+
+/* Building tab */
+.bcard { cursor: pointer; }
+.bcard.on { background: var(--tint); border-radius: 10px; }
+.bmonth { font-weight: 700; color: var(--navy); font-size: 13px; padding: 10px 2px 2px; border-bottom: 1px solid #e5e7eb; }
+.seg button[disabled] { opacity: .5; }
