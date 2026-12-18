@@ -153,3 +153,10 @@ a.btn { text-decoration: none; text-align: center; }
 .bcard.on { background: var(--tint); border-radius: 10px; }
 .bmonth { font-weight: 700; color: var(--navy); font-size: 13px; padding: 10px 2px 2px; border-bottom: 1px solid #e5e7eb; }
 .seg button[disabled] { opacity: .5; }
+/* Building - tasks */
+.task .thead { cursor: pointer; }
+.task.open { background: #f8fafc; border-radius: 10px; }
+.task.overdue { border-left: 4px solid var(--bad); padding-left: 8px; }
+.tcomment { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 6px 10px; margin-top: 6px; font-size: 14px; }
+.linkbtn { border: 0; background: none; color: var(--muted); cursor: pointer; float: right; font-size: 13px; }
+.okbox { background: var(--okbg); color: var(--ok); border-radius: 8px; padding: 6px 10px; margin: 6px 0; white-space: pre-wrap; }
