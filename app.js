@@ -1532,7 +1532,7 @@
         let called = false;
         const pref = f.pref;
         const advice = del ? (pref.expecting ? `<div class="gate-res ok">✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} till ${esc(pref.expecting.until)} - <b>send up</b></div>`
-          : `<div class="gate-res ${pref.delivery === 'allow' ? 'ok' : pref.delivery === 'gate' ? 'warn' : 'call'}">Resident says: <b>${esc(pref.label)}</b></div>`)
+          : `<div class="gate-res ${pref.delivery === 'allow' ? 'ok' : pref.delivery === 'gate' ? 'warn' : 'call'}">Saved preference: <b>${esc(pref.label)}</b></div>`)
           : '<div class="gate-res call">📞 Call the flat and ask</div>';
         const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
         $('#res').innerHTML = `<div class="card">
@@ -1558,7 +1558,7 @@
             const started = Date.now(), box = $('#askRes');
             const poll = async () => {
               if (!document.body.contains(box)) return;                      // guard left this screen
-              if (Date.now() - started > 5 * 60e3) { box.innerHTML = '<div class="gate-res warn">📵 No answer in 5 minutes - please call the flat.</div>'; return; }
+              if (Date.now() - started > 3 * 60e3) { box.innerHTML = '<div class="gate-res warn">📵 No answer in 3 minutes - please call the flat.</div>'; return; }
               try {
                 const s = await api('gateAskStatus', { id: askId });
                 if (s.reply) {
