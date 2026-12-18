@@ -664,9 +664,10 @@
     $('#stOlder').onclick = () => { stop(); go(k + 1); };
     $('#stNewer').onclick = () => { stop(); go(k - 1); };
     $('#stRange').oninput = e => { stop(); go(n - 1 - Number(e.target.value)); };
-    $('#stPlay').onclick = () => {                                   // oldest -> newest, one month a second
+    $('#stPlay').onclick = () => {                                   // towards the newest, one month a second
       if (timer) return stop();
-      go(n - 1); $('#stPlay').textContent = '⏸ Stop';
+      if (k <= 0) go(n - 1);                                         // at the newest: start again from the oldest, else go on from here
+      $('#stPlay').textContent = '⏸ Stop';
       timer = setInterval(() => { if (k <= 0 || !document.body.contains(box)) return stop(); go(k - 1); }, 1000);
     };
     let x0 = null;
