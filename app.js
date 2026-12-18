@@ -1618,6 +1618,8 @@
         <label for="fC">Cost ₹ (optional)</label><input id="fC" type="number" inputmode="decimal" min="0" value="${x && x.cost ? x.cost : ''}" placeholder="e.g. 4600">
         <label for="fB">Done by (optional)</label><input id="fB" maxlength="80" value="${esc(x ? x.doneBy : '')}" placeholder="e.g. Sri Sai Generators / watchman Ramu">
         <label for="fN">Notes</label><textarea id="fN" maxlength="1000" placeholder="e.g. Oil and filter changed. Next service due in June.">${esc(x ? x.notes : '')}</textarea>
+        ${x ? '' : `<label class="check"><input type="checkbox" id="fNotify"> 📢 Notify residents (popup to everyone in ${towerName(r.tower)})</label>
+        <div class="hint" style="margin-top:2px">Use it for things residents notice - lift repair, water tank cleaning, power work. Leave it off for routine entries like diesel.</div>`}
         <div class="err" id="fErr"></div>
         <div class="actions"><button class="btn" id="fSave">${x ? 'Save changes' : 'Add to log'}</button><button class="btn secondary" id="fBack">Cancel</button></div>
       </div>`;
@@ -1628,8 +1630,8 @@
       const b = $('#fSave'); b.disabled = true; $('#fErr').textContent = '';
       try {
         await api('buildingLogSave', { tower: r.tower, id: x ? x.id : '', assetId: $('#fA').value, kind, date: $('#fD').value,
-          litres: kind === 'diesel' ? $('#fL').value : '', cost: $('#fC').value, doneBy: $('#fB').value, notes: $('#fN').value });
-        toast(x ? 'Saved ✅' : 'Added to the log ✅');
+          litres: kind === 'diesel' ? $('#fL').value : '', cost: $('#fC').value, doneBy: $('#fB').value, notes: $('#fN').value, notify: !x && $('#fNotify').checked });
+        toast(x ? 'Saved ✅' : ($('#fNotify') && $('#fNotify').checked ? 'Added ✅ - residents get a popup' : 'Added to the log ✅'));
         const cost = Number($('#fC').value) || 0;
         if (!x && cost > 0 && me.canAddExpense) return offerExpense(r, $('#fA').value, kind, $('#fD').value, cost, $('#fN').value, $('#fB').value);
         show('building');
