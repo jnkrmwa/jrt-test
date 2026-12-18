@@ -573,8 +573,11 @@
 
   // ---------------------------------------------------------------- maintenance grid (this month)
   async function renderGrid() {
-    const [r, nt] = await Promise.all([api('collections', { tower: expTower }),
-      api('maintNotes', { tower: expTower || me.tower }).catch(() => null)]);
+    const flatView = localStorage.getItem('jrt_grid_view') === 'flat';
+    const [r, nt, hist] = await Promise.all([api('collections', { tower: expTower }),
+      api('maintNotes', { tower: expTower || me.tower }).catch(() => null),
+      flatView ? null : api('collectionsHistory', { tower: expTower }).catch(() => null)]);
+    const use3d = !!(hist && hist.months && hist.months.length > 1);
     const head = `<tr><th>Floor</th>${r.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
     const body = r.floors.map(f => `<tr><th>${esc(f.floor)}</th>${f.cells.map(c => {
       if (c.state === 'none') return '<td class="g-none"></td>';
@@ -591,7 +594,9 @@
             ${r.received.perFlat ? '<br>' + rupees(r.received.perFlat) + ' per flat' : ''}
             ${r.received.perFlat && r.due ? `<br>Pending ${r.due} × ${rupees(r.received.perFlat)} = <b class="out">${rupees(r.due * r.received.perFlat)}</b>` : ''}</div>
         </div>` : ''}
-        <table class="grid">${head}${body}</table>
+        ${use3d ? stack3dHtml(hist) : `<table class="grid">${head}${body}</table>`}
+        <div class="row" style="margin-top:6px;justify-content:flex-end">
+          <button class="btn small secondary" id="gView">${flatView || !use3d ? '🧊 3D months view' : '▦ Flat view'}</button></div>
         <div class="row" style="margin-top:10px">
           <span><span class="chip ok">✓ Paid ${r.paid}</span> <span class="chip warn">Pending ${r.due}</span></span>
         </div>
@@ -600,7 +605,84 @@
       <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>
       ${nt ? notesHtml(nt) : ''}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('grid'); });
+    $('#gView').onclick = () => { localStorage.setItem('jrt_grid_view', flatView || !use3d ? '3d' : 'flat'); show('grid'); };
+    if (use3d) bindStack3d(hist);
     if (nt) bindNotes(nt);
+  }
+
+  // ---- 3D months view: one grid per month stacked like cards - this month in front, older months behind
+  // (x = flat number, y = floor, z = month). ◀ ▶ / slider / swipe bring a month to the front; tap a flat = its history.
+  const mShort = l => { const p = String(l).split(' '); return p[0].slice(0, 3) + ' ' + (p[1] || '').slice(2); };
+  function stack3dHtml(h) {
+    const layer = (m, i) => `<div class="layer src-${m.source}" data-i="${i}">
+        <div class="layer-title">${esc(m.label)}${m.source === 'bank' ? ' <span>· from bank statement</span>' : ''}</div>
+        <table class="grid g3"><tr><th></th>${h.header.map(u => `<th>${esc(u)}</th>`).join('')}</tr>
+        ${h.layout.map(f => `<tr><th>${esc(f.floor)}</th>${f.units.map(fl => {
+          if (!fl) return '<td class="g-none"></td>';
+          const st = m.cells[fl] || 'due';
+          return `<td class="g-${st}${fl === h.myFlat ? ' g-mine' : ''}" data-flat="${esc(fl)}">${st === 'paid' ? '✓' : ''}</td>`;
+        }).join('')}</tr>`).join('')}</table></div>`;
+    return `<div class="stack-ctrl">
+        <button class="btn small secondary" id="stOlder">◀ Older</button>
+        <div class="st-label"><b id="stLabel"></b><div class="muted" id="stCount"></div></div>
+        <button class="btn small secondary" id="stNewer">Newer ▶</button></div>
+      <div class="stack3d" id="stack3d"><div class="scene">${h.months.map(layer).join('')}</div></div>
+      <div class="row" style="gap:8px;margin-top:4px">
+        <button class="btn small secondary" id="stPlay">▶ Play</button>
+        <input type="range" id="stRange" min="0" max="${h.months.length - 1}" value="${h.months.length - 1}" style="flex:1" aria-label="Month">
+      </div>
+      <div class="row muted" style="font-size:12px"><span>${esc(mShort(h.months[h.months.length - 1].label))}</span><span>${esc(mShort(h.months[0].label))}</span></div>
+      <div id="stFlat" class="hint"></div>`;
+  }
+  function bindStack3d(h) {
+    const n = h.months.length, layers = [...view.querySelectorAll('#stack3d .layer')];
+    const STEP_X = 7, STEP_Y = 14, STEP_Z = 45, DEPTH = 6;
+    let k = 0, timer = null;
+    const box = $('#stack3d');
+    const place = () => {
+      layers.forEach((el, i) => {
+        const d = i - k;
+        if (d < 0) { el.style.transform = 'translate3d(0, 60px, 160px)'; el.style.opacity = 0; el.style.pointerEvents = 'none'; return; }
+        el.style.transform = `translate3d(${d * STEP_X}px, ${-d * STEP_Y}px, ${-d * STEP_Z}px)`;
+        el.style.opacity = d === 0 ? 1 : d > DEPTH ? 0 : Math.max(0.25, 0.85 - d * 0.1);
+        el.style.zIndex = n - d; el.style.pointerEvents = d === 0 ? 'auto' : 'none';
+        el.classList.toggle('front', d === 0);
+      });
+      const m = h.months[k], cells = Object.values(m.cells);
+      $('#stLabel').textContent = m.label;
+      $('#stCount').textContent = '✓ ' + cells.filter(s => s === 'paid').length + ' paid · ' + cells.filter(s => s !== 'paid').length + ' pending';
+      $('#stRange').value = n - 1 - k;
+      $('#stOlder').disabled = k >= n - 1; $('#stNewer').disabled = k <= 0;
+    };
+    const fit = () => {                                  // room above the front card for the older ones peeking out
+      const pt = Math.round(Math.min(n - 1, DEPTH) * STEP_Y * 0.45), f = layers[0];
+      layers.forEach(el => { el.style.top = pt + 'px'; });
+      if (f) box.style.height = (f.offsetHeight + pt + 8) + 'px';
+    };
+    const go = i => { k = Math.max(0, Math.min(n - 1, i)); place(); };
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; $('#stPlay').textContent = '▶ Play'; } };
+    $('#stOlder').onclick = () => { stop(); go(k + 1); };
+    $('#stNewer').onclick = () => { stop(); go(k - 1); };
+    $('#stRange').oninput = e => { stop(); go(n - 1 - Number(e.target.value)); };
+    $('#stPlay').onclick = () => {                                   // oldest -> newest, one month a second
+      if (timer) return stop();
+      go(n - 1); $('#stPlay').textContent = '⏸ Stop';
+      timer = setInterval(() => { if (k <= 0 || !document.body.contains(box)) return stop(); go(k - 1); }, 1000);
+    };
+    let x0 = null;
+    box.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    box.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 40) { stop(); go(dx > 0 ? k + 1 : k - 1); } });
+    // tap a flat on the front month: its paid history over all months (the z axis)
+    box.addEventListener('click', e => {
+      const td = e.target.closest('td[data-flat]'); if (!td) return;
+      const fl = td.dataset.flat;
+      view.querySelectorAll('#stack3d td.g-sel').forEach(x => x.classList.remove('g-sel'));
+      view.querySelectorAll('#stack3d td[data-flat="' + fl + '"]').forEach(x => x.classList.add('g-sel'));
+      $('#stFlat').innerHTML = '<b>Flat ' + esc(fl) + '</b>: ' + h.months.slice().reverse().map(m =>
+        esc(mShort(m.label)) + ' ' + (m.cells[fl] === 'paid' ? '✅' : '⏳')).join(' · ');
+    });
+    fit(); place();
   }
 
   // ---- notes on the Maintenance page: admins + the tower's Association members write; everyone of the tower reads
