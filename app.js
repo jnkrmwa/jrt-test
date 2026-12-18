@@ -178,7 +178,7 @@
     if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
-      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', bank: '🏦 Bank', dues: '💰 Dues', admin: '🛠️ Admin' };
+      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', bank: '🏦 Bank Account', dues: '💰 Dues', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
@@ -915,15 +915,16 @@
         <input type="file" id="bFile" accept=".xls,.txt,.tsv,application/vnd.ms-excel,text/plain">
         <div id="bResult" style="margin-top:10px"></div>
       </div>
-      <h2>Last lines in the accounts</h2>
+      <h2>Last lines in the statement</h2>
       ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
-        <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
-        <tbody>${st.rows.map(r => `<tr><td class="d">${esc(r.date)}</td>
-          <td>${esc(r.desc)}${r.flat ? `<div class="sub">flat ${esc(r.flat)}</div>` : ''}</td>
+        <thead><tr><th class="c" title="Processed">Proc.</th><th class="d">Date</th><th>Flat No</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${st.rows.map(r => `<tr><td class="c">${r.done ? '✅' : ''}</td><td class="d">${esc(r.date)}</td>
+          <td style="white-space:nowrap">${esc(r.flat)}</td>
+          <td>${esc(r.desc)}</td>
           <td class="n">${r.debit ? Math.round(r.debit).toLocaleString('en-IN') : ''}</td>
           <td class="n">${r.credit ? Math.round(r.credit).toLocaleString('en-IN') : ''}</td>
           <td class="n">${Math.round(r.bal).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · "flat" = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
+      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · view only · Proc. ✅ = processed (Y in the statement tab) · Flat No = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
       <h2>Recent uploads from the app</h2>
       ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
         <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
