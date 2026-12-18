@@ -1271,7 +1271,7 @@
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
       <button class="${bldSec === 'tasks' ? 'on' : ''}" data-bsec="tasks">✅ Tasks</button>
-      <button disabled title="Coming next">📞 Services <small>(soon)</small></button></div>`;
+      <button class="${bldSec === 'services' ? 'on' : ''}" data-bsec="services">📞 Services</button></div>`;
   }
   function bindBldTop() {
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
@@ -1398,9 +1398,114 @@
     };
   }
 
+  // ---- Building step 3: Services (one directory for both towers) + reviews
+  let svcCat = '', svcQ = '', svcOpen = '';
+  const starsTxt = n => '★★★★★'.slice(0, Math.round(n)) + '☆☆☆☆☆'.slice(0, 5 - Math.round(n));
+  const starPick = (id, val) => `<div class="stars" data-stars="${id}" data-val="${val || 0}">${[1, 2, 3, 4, 5].map(i =>
+    `<button type="button" data-s="${i}" class="${i <= (val || 0) ? 'on' : ''}">★</button>`).join('')}</div>`;
+  function bindStars(root) {
+    root.querySelectorAll('[data-stars]').forEach(w => w.querySelectorAll('[data-s]').forEach(b => b.onclick = e => {
+      e.stopPropagation(); w.dataset.val = b.dataset.s;
+      w.querySelectorAll('[data-s]').forEach(o => o.classList.toggle('on', Number(o.dataset.s) <= Number(b.dataset.s))); }));
+  }
+
+  async function renderBuildingServices(tower) {
+    const r = await api('buildingServices', {});
+    const q = svcQ.trim().toLowerCase();
+    const counts = {}; r.services.forEach(s => { counts[s.cat] = (counts[s.cat] || 0) + 1; });
+    const list = r.services.filter(s => (!svcCat || s.cat === svcCat) &&
+        (!q || [s.name, s.catLabel, s.area, s.notes, s.phone].concat(s.reviews.map(v => v.text)).join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => (b.avg * Math.min(b.count, 3)) - (a.avg * Math.min(a.count, 3)) || b.count - a.count || a.name.localeCompare(b.name));
+    const chips = `<button class="chip ${!svcCat ? 'on' : ''}" data-scat="">All (${r.services.length})</button>` +
+      Object.entries(r.categories).filter(([k]) => counts[k]).map(([k, l]) => `<button class="chip ${svcCat === k ? 'on' : ''}" data-scat="${k}">${esc(l)} (${counts[k]})</button>`).join('');
+    const card = s => {
+      const open = svcOpen === s.id;
+      return `<div class="item svc${open ? ' open' : ''}" data-svc="${esc(s.id)}">
+        <div class="shead"><div class="row"><b>${esc(s.name)}</b><span class="bcaret">${open ? '▴' : '▾'}</span></div>
+          <div class="muted" style="font-size:13px">${esc(s.catLabel)}${s.area ? ' · 📍 ' + esc(s.area) : ''}</div>
+          <div style="font-size:14px;margin-top:2px">${s.count ? `<span class="gold">${starsTxt(s.avg)}</span> <b>${s.avg}</b> <span class="muted">(${s.count} ${s.count === 1 ? 'review' : 'reviews'})</span>` : '<span class="muted">No reviews yet</span>'}</div></div>
+        <div class="row" style="gap:6px;margin-top:6px;justify-content:flex-start">
+          <a class="btn small" href="tel:${esc(s.phone)}">📞 Call</a>
+          <a class="btn small secondary" href="https://wa.me/91${esc(s.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a>
+          ${s.phone2 ? `<a class="btn small secondary" href="tel:${esc(s.phone2)}">📞 2nd no.</a>` : ''}
+          <span class="muted" style="font-size:13px">${esc(s.phone)}</span></div>
+        ${open ? `<div class="bbody">
+          ${s.notes ? `<div style="white-space:pre-wrap;margin-bottom:6px">${esc(s.notes)}</div>` : ''}
+          <div class="hint" style="margin:0 0 6px">Added by ${esc(s.addedBy ? s.addedBy.label : '')} · ${esc(s.added)}</div>
+          <div class="myrev"><b>${s.mine ? 'Your review' : '⭐ Rate this service'}</b>${starPick('r_' + s.id, s.mine ? s.mine.stars : 0)}
+            <input data-rtext maxlength="500" placeholder="How was the work? Price, on time, quality…" value="${esc(s.mine ? s.mine.text : '')}">
+            <div class="actions" style="margin-top:6px"><button class="btn small" data-rsave>${s.mine ? 'Update review' : 'Post review'}</button></div></div>
+          ${s.reviews.map(v => `<div class="tcomment"><span class="gold">${starsTxt(v.stars)}</span> <b>${esc(v.by ? v.by.label : '')}</b>
+            <span class="muted" style="font-size:12px">${esc(v.when)}</span>${v.canDelete ? `<button class="linkbtn" data-rdel="${esc(v.id)}" title="Delete">✕</button>` : ''}
+            ${v.text ? `<div style="white-space:pre-wrap">${esc(v.text)}</div>` : ''}</div>`).join('')}
+          ${s.canEdit ? `<div class="actions" style="margin-top:8px"><button class="btn small secondary" data-sedit>✏️ Edit</button><button class="btn small secondary" data-srm>🗑️ Remove</button></div>` : ''}
+        </div>` : ''}</div>`;
+    };
+    view.innerHTML = bldTop(tower) + `
+      <button class="btn add-btn" id="sAdd">➕ Add a service person</button>
+      <input id="sQ" placeholder="🔍 Search (name, area, 'leak', 'AC'…)" value="${esc(svcQ)}" style="margin:10px 0 8px">
+      <div class="filters">${chips}</div>
+      ${list.length ? `<div class="card list">${list.map(card).join('')}</div>` :
+        `<div class="card muted">${r.services.length ? 'Nobody matches.' : 'No service people yet. Add a plumber, electrician or anyone you trust - with a review - to help your neighbours.'}</div>`}
+      <p class="hint">One list for both towers. Anyone can add a person and leave one review per person (you can change it later). Best rated first. Tap a name for details and reviews.</p>`;
+    bindBldTop();
+    view.querySelectorAll('[data-scat]').forEach(b => b.onclick = () => { svcCat = b.dataset.scat; show('building'); });
+    $('#sAdd').onclick = () => showServiceForm(r, null);
+    let qt = null;
+    $('#sQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { svcQ = e.target.value; const pos = e.target.selectionStart;
+      show('building').then(() => { const i = $('#sQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
+    const byId = {}; r.services.forEach(s => { byId[s.id] = s; });
+    bindStars(view);
+    view.querySelectorAll('[data-svc]').forEach(el => {
+      const s = byId[el.dataset.svc];
+      el.querySelector('.shead').onclick = () => { svcOpen = svcOpen === s.id ? '' : s.id; show('building'); };
+      const save = el.querySelector('[data-rsave]');
+      if (save) save.onclick = async () => {
+        const stars = Number(el.querySelector('[data-stars]').dataset.val);
+        if (!stars) return toast('Tap 1 to 5 stars');
+        save.disabled = true;
+        try { await api('buildingReview', { serviceId: s.id, stars, text: el.querySelector('[data-rtext]').value }); toast('Thanks for the review ⭐'); show('building'); }
+        catch (e) { toast(e.message); save.disabled = false; }
+      };
+      el.querySelectorAll('[data-rdel]').forEach(b => b.onclick = async () => {
+        if (!confirm('Delete this review?')) return;
+        try { await api('buildingReview', { op: 'delete', id: b.dataset.rdel }); show('building'); } catch (e) { toast(e.message); } });
+      if (el.querySelector('[data-sedit]')) el.querySelector('[data-sedit]').onclick = () => showServiceForm(r, s);
+      if (el.querySelector('[data-srm]')) el.querySelector('[data-srm]').onclick = async () => {
+        if (!confirm('Remove ' + s.name + ' from the list?')) return;
+        try { await api('buildingServiceRemove', { id: s.id }); svcOpen = ''; toast('Removed'); show('building'); } catch (e) { toast(e.message); } };
+    });
+  }
+
+  function showServiceForm(r, s) {
+    view.innerHTML = `<h1>${s ? 'Edit service person' : 'Add a service person'}</h1><div class="card">
+      <label for="vC">Service</label><select id="vC"><option value="">Choose…</option>${Object.entries(r.categories).map(([k, l]) =>
+        `<option value="${k}" ${(s ? s.cat : svcCat) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <label for="vN">Name</label><input id="vN" maxlength="60" value="${esc(s ? s.name : '')}" placeholder="e.g. Ramesh (Sri Sai Electricals)">
+      <label for="vP">Phone</label><input id="vP" type="tel" inputmode="tel" maxlength="16" value="${esc(s ? s.phone : '')}" placeholder="10-digit mobile">
+      <label for="vP2">2nd phone (optional)</label><input id="vP2" type="tel" inputmode="tel" maxlength="16" value="${esc(s ? s.phone2 : '')}">
+      <label for="vA">Area (optional)</label><input id="vA" maxlength="60" value="${esc(s ? s.area : '')}" placeholder="e.g. Kukatpally">
+      <label for="vT">Notes (optional)</label><textarea id="vT" maxlength="500" placeholder="Timings, charges, speaks Telugu/Hindi…">${esc(s ? s.notes : '')}</textarea>
+      ${s ? '' : `<label>Your rating (optional)</label>${starPick('new', 0)}<input id="vR" maxlength="500" placeholder="Your experience (optional)">`}
+      <div class="err" id="vErr"></div>
+      <div class="actions"><button class="btn" id="vSave">${s ? 'Save changes' : 'Add'}</button><button class="btn secondary" id="vBack">Cancel</button></div></div>`;
+    bindStars(view);
+    $('#vBack').onclick = () => show('building');
+    $('#vSave').onclick = async () => {
+      const b = $('#vSave'); b.disabled = true; $('#vErr').textContent = '';
+      try {
+        const st = view.querySelector('[data-stars="new"]');
+        const res = await api('buildingServiceSave', { id: s ? s.id : '', category: $('#vC').value, name: $('#vN').value, phone: $('#vP').value,
+          phone2: $('#vP2').value, area: $('#vA').value, notes: $('#vT').value, stars: st ? Number(st.dataset.val) : 0, review: $('#vR') ? $('#vR').value : '' });
+        svcOpen = res.id; svcQ = ''; toast(s ? 'Saved ✅' : 'Added ✅ - thank you!'); show('building');
+      } catch (e) { $('#vErr').textContent = e.message; b.disabled = false; }
+    };
+  }
+
   async function renderBuilding() {
     const tower = expTower || me.tower;
     if (bldSec === 'tasks') return renderBuildingTasks(tower);
+    if (bldSec === 'services') return renderBuildingServices(tower);
     const r = await api('buildingLog', { tower });
     const entryHtml = (e, withAsset) => `<div class="item bentry">
         <div class="row"><b>${esc(e.kindLabel)}${withAsset ? ` · ${esc(e.icon)} ${esc(e.asset)}` : ''}</b>${e.cost ? `<span class="amt">${rupees(e.cost)}</span>` : ''}</div>
