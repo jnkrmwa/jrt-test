@@ -905,7 +905,7 @@
           ${st.last ? `<div class="muted">${ago(st.last.days)} · balance ${rupees(st.last.bal)}</div>` : ''}</div>
           <span class="chip ${st.waiting ? 'warn' : light[0]}">${st.waiting ? '⏳ Waiting' : light[1]}</span></div>
         <p style="margin:10px 0 0">${st.waiting
-          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – ${st.autoImport ? 'it is being imported into the accounts (a few minutes; 6 am–11 pm, otherwise at the daily update)' : 'it will be loaded into the accounts at the next daily update (morning / evening)'}. No need to upload again.`
+          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – ${st.autoImport ? 'it is being imported into the accounts (a few minutes)' : 'it will be loaded into the accounts at the next daily update (morning / evening)'}. No need to upload again.`
           : esc(light[2])}</p>
       </div>
       <div class="card">
