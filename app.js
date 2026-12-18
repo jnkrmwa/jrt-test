@@ -1276,8 +1276,8 @@
     view.innerHTML = `
       <h1>Gate · Flat ${esc(r.flat)}</h1>
       ${(r.asks || []).map(a => `<div class="card" style="border-left:5px solid var(--warn)">
-        <div class="row"><b>🛵 ${esc(a.company)} delivery at the gate</b><span class="muted">${esc(a.time)}</span></div>
-        <div class="muted">The guard is waiting for your answer.</div>
+        <div><b>🛵 ${esc(a.company)} delivery at the gate</b></div>
+        <div class="muted">Asked at ${esc(a.time)} · <span data-askleft="${Date.now() + (180 - (a.age || 0)) * 1000}"></span></div>
         <div class="actions">${Object.entries(r.replies).map(([k, l]) =>
           `<button class="btn small ${k === 'up' ? 'ok' : k === 'back' ? 'bad' : ''}" data-reply="${esc(k)}" data-ask="${esc(a.id)}">${esc(l)}</button>`).join('')}</div></div>`).join('')}
       ${r.parcels.length ? `<h2>📦 Parcels at the gate (${r.parcels.length})</h2><div class="card list">${r.parcels.map(p => `
@@ -1306,6 +1306,16 @@
       ${r.log.length ? `<div class="card list">${r.log.map(x => `<div class="item">${gateLine(x)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
     const run = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (msg) toast(msg); show('gate'); } catch (e) { toast(e.message); b.disabled = false; } };
     $('#newPass').onclick = () => showNewPass();
+    // live countdown: the guard's screen waits 3 minutes for the answer, then the guard calls
+    const ticks = [...view.querySelectorAll('[data-askleft]')];
+    if (ticks.length) {
+      const tick = () => {
+        if (!document.body.contains(ticks[0])) return clearInterval(t);
+        ticks.forEach(el => { const s = Math.round((Number(el.dataset.askleft) - Date.now()) / 1000);
+          el.textContent = s > 0 ? '⏱ the guard waits ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') + ' more' : '⏱ the guard will call you now - you can still answer here'; });
+      };
+      const t = setInterval(tick, 1000); tick();
+    }
     view.querySelectorAll('[data-reply]').forEach(b => b.onclick = () => run(b, () => api('gateReply', { id: b.dataset.ask, answer: b.dataset.reply }), 'Told the gate ✅'));
     view.querySelectorAll('[data-col]').forEach(b => b.onclick = () => run(b, () => api('gateCollected', { id: b.dataset.col }), 'Marked collected ✅'));
     view.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => run(b, () => api('gateExpect', { minutes: Number(b.dataset.exp) }), 'The gate knows ✅'));
