@@ -1236,7 +1236,7 @@
 
   // ---------------------------------------------------------------- gate pass
   const GATE_KIND = { visitor: '🎫', walkin: '🚶', delivery: '🛵' };
-  const GATE_ACT = { entry: 'Entered', denied: 'Not allowed', noanswer: 'No answer - not let in', sent: 'Sent up', kept: 'Kept at gate', };
+  const GATE_ACT = { entry: 'Entered', denied: 'Not allowed', noanswer: 'No answer - not let in', sent: 'Sent', kept: 'Kept at gate', };
   function gateLine(r, flatToo) {
     const who = r.kind === 'delivery' ? (r.company || 'Delivery') : (r.name || 'Visitor');
     let act = GATE_ACT[r.action] || r.action;
@@ -1287,9 +1287,9 @@
         <button class="btn" id="newPass">➕ New gate pass</button></div>
       <h2>🛵 Deliveries</h2>
       <div class="card">
-        ${pref.expecting ? `<div class="row"><span>✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} until <b>${esc(pref.expecting.until)}</b> - the guard sends it up without calling</span>
+        ${pref.expecting ? `<div class="row"><span>✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} until <b>${esc(pref.expecting.until)}</b> - the guard lets it in without calling</span>
             <button class="btn secondary small" id="expOff">Stop</button></div>`
-          : `<div class="muted">Expecting a delivery now? The guard sends it up without calling you.</div>
+          : `<div class="muted">Expecting a delivery now? The guard lets it in without calling you.</div>
             <div class="actions">${[[60, '1 hour'], [120, '2 hours'], [240, '4 hours']].map(([m, l]) => `<button class="btn small" data-exp="${m}">Expecting · ${l}</button>`).join('')}</div>`}
         <label>Other deliveries</label>
         <div class="seg wrap">${Object.entries(r.prefs).map(([k, l]) => `<button data-pref="${esc(k)}" class="${k === pref.delivery ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
@@ -1461,7 +1461,7 @@
         <button id="gWalk"><span>🚶</span>Visitor <b>no code</b></button>
         <button id="gDel"><span>🛵</span><b>Delivery</b></button>
       </div>
-      ${b.expected.length ? `<h2>✅ Expecting a delivery (send up)</h2><div class="card list">${b.expected.map(x => `<div class="item row">
+      ${b.expected.length ? `<h2>✅ Expecting a delivery (allow)</h2><div class="card list">${b.expected.map(x => `<div class="item row">
         <div><b>${esc(x.flat)}</b> <span class="muted">${esc(x.flatName)}</span>${x.what ? '<div class="muted">' + esc(x.what) + '</div>' : ''}</div><span class="muted">till ${esc(x.until)}</span></div>`).join('')}</div>` : ''}
       ${b.inside.length ? `<h2>🏠 Visitors inside (${b.inside.length})</h2><div class="card list">${b.inside.map(x => `<div class="item row">
         <div>${gateLine(x, true)}</div><button class="btn secondary small" data-exit="${esc(x.id)}">Left</button></div>`).join('')}</div>` : ''}
@@ -1541,7 +1541,7 @@
         const f = await api('gateFlat', { flat: $('#fl').value });
         let called = false;
         const pref = f.pref;
-        const advice = del ? (pref.expecting ? `<div class="gate-res ok">✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} till ${esc(pref.expecting.until)} - <b>send up</b></div>`
+        const advice = del ? (pref.expecting ? `<div class="gate-res ok">✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} till ${esc(pref.expecting.until)} - <b>allow</b></div>`
           : `<div class="gate-res ${pref.delivery === 'allow' ? 'ok' : pref.delivery === 'gate' ? 'warn' : 'call'}">Saved preference: <b>${esc(pref.label)}</b></div>`)
           : '<div class="gate-res call">📞 Call the flat and ask</div>';
         const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
@@ -1551,12 +1551,12 @@
           <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small secondary" data-call href="tel:${esc(c.tel)}">📞 ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
             : '<span class="muted">No phone number in Setup</span>'}</div>
           <div class="actions" style="margin-top:14px">${del
-            ? [['sent', 'ok', '🛵 Sent up'], ['kept', '', '📦 Keep at gate'], ['denied', 'bad', '⛔ Sent back']].map(([a, c, l]) =>
+            ? [['sent', 'ok', '🛵 Sent'], ['kept', '', '📦 Keep at gate'], ['denied', 'bad', '⛔ Sent back']].map(([a, c, l]) =>
                 `<button class="btn small ${c}" data-act="${a}" style="${a === rec ? 'outline:3px solid #f59e0b' : ''}">${l}</button>`).join('')
             : [['allowed', 'ok', '✅ Let in'], ['denied', 'bad', '⛔ Not allowed'], ['noanswer', '', '📵 No answer']].map(([a, c, l]) =>
                 `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div></div>`;
         $('#res').querySelectorAll('[data-call]').forEach(a => a.addEventListener('click', () => { called = true; }));
-        // ask the resident: popup with Send up / Leave at gate; this screen shows the answer as soon as it comes
+        // ask the resident: popup with Allow / Leave at gate; this screen shows the answer as soon as it comes
         let askId = '';
         if ($('#ask')) $('#ask').onclick = async () => {
           const b = $('#ask'); b.disabled = true;
@@ -1572,7 +1572,7 @@
               try {
                 const s = await api('gateAskStatus', { id: askId });
                 if (s.reply) {
-                  const map = { up: ['ok', 'sent', 'SEND UP'], gate: ['warn', 'kept', 'LEAVE AT GATE'], back: ['bad', 'denied', 'SEND BACK'] }[s.reply];
+                  const map = { up: ['ok', 'sent', 'ALLOW'], gate: ['warn', 'kept', 'LEAVE AT GATE'], back: ['bad', 'denied', 'SEND BACK'] }[s.reply];
                   box.innerHTML = `<div class="gate-res ${map[0]}" style="font-size:20px">Resident says: <b>${map[2]}</b> <span class="muted">(${esc(s.at)})</span></div>`;
                   b.textContent = '✅ Answer received';
                   $('#res').querySelectorAll('[data-act]').forEach(x => { x.style.outline = x.dataset.act === map[1] ? '3px solid #f59e0b' : ''; });

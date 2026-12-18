@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v73';
+const CACHE = 'jrt-shell-v74';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 // the API address for the popup buttons (config.js sets window.JRT_API_URL; there is no window in a service worker)
@@ -35,10 +35,10 @@ self.addEventListener('push', e => {
   }));
 });
 
-// a popup button (gate delivery: Send up / Leave at gate): answer straight to the API, then confirm with a small popup
+// a popup button (gate delivery: Allow / Leave at gate): answer straight to the API, then confirm with a small popup
 async function replyFromPopup(n, answer) {
   const r = n.data.reply;
-  const labels = { up: '✅ Send up', gate: '📦 Leave at gate', back: '⛔ Send back' };
+  const labels = { up: '✅ Allow', gate: '📦 Leave at gate', back: '⛔ Send back' };
   try {
     const res = await fetch(self.JRT_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action: 'gateReply', id: r.id, key: r.key, login: r.login, answer }) });
