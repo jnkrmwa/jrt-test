@@ -245,8 +245,26 @@
       <div class="row"><div><b>⚠️ Pending dues</b>${flat}</div><span class="amt out">${rupees(d.total)}</span></div>
       ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
         <span>${rupees(x.amount)}</span></div>`).join('')}
+      ${upiPay(d)}
       <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
   }
+
+  // pay the dues by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
+  // same UPI ID as the WhatsApp reminders); Copy works everywhere
+  const UPI_ID = 'janakiramawelfare@sbi', UPI_NAME = 'Janaki Rama Welfare Association';
+  function upiPay(d) {
+    const note = 'Maintenance ' + (me.flat || '') + ' ' + d.items.map(x => x.month).join(' + ');
+    const link = 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) + '&am=' + Number(d.total).toFixed(2) +
+      '&cu=INR&tn=' + encodeURIComponent(note.slice(0, 50));
+    return `<div class="actions" style="margin-top:12px">
+        ${isPhone() ? `<a class="btn small ok" href="${esc(link)}">💳 Pay ${rupees(d.total)} by UPI</a>` : ''}
+        <button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
+      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`;
+  }
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('[data-copyupi]')) return;
+    try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copied ✅ ' + UPI_ID); } catch (err) { prompt('Copy the UPI ID:', UPI_ID); }
+  });
 
   // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
   function payTable(list, title) {
