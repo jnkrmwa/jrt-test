@@ -1259,6 +1259,7 @@
 
   // ---------------------------------------------------------------- Building tab (step 1: building diary + asset cards)
   let bldSec = 'log', bldAsset = '', bldQ = '';
+  const bldOpen = new Set();          // Log: expanded item cards
   const bStatus = c => ({ ok: '<span class="chip ok">✅ OK</span>', soon: `<span class="chip warn">⚠️ Due in ${c.dueIn} d</span>`,
     overdue: `<span class="chip bad">❌ Overdue ${-c.dueIn} d</span>`, unknown: '<span class="chip">No service logged</span>' }[c.status] || '');
   const bAgo = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago';
@@ -1273,7 +1274,7 @@
       <button disabled title="Coming next">📞 Services <small>(soon)</small></button></div>`;
   }
   function bindBldTop() {
-    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpenTask = ''; show('building'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
     view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; show('building'); });
   }
 
@@ -1401,41 +1402,49 @@
     const tower = expTower || me.tower;
     if (bldSec === 'tasks') return renderBuildingTasks(tower);
     const r = await api('buildingLog', { tower });
-    const cards = r.cards.map(c => `<div class="item bcard${bldAsset === c.id ? ' on' : ''}" data-basset="${esc(c.id)}">
-        <div class="row"><b>${esc(c.icon)} ${esc(c.name)}</b>${bStatus(c)}</div>
-        ${bLine(c.service, '🔧 Last service')}${bLine(c.diesel)}${bLine(c.battery)}${!c.service && c.repair ? bLine(c.repair) : ''}
-        ${!c.count ? '<div class="muted" style="font-size:13px">Nothing logged yet</div>' : ''}
-        ${c.interval ? `<div class="hint" style="margin:2px 0 0">Service every ${c.interval} days</div>` : ''}</div>`).join('');
-    const q = bldQ.trim().toLowerCase();
-    const list = r.entries.filter(e => (!bldAsset || e.assetId === bldAsset) &&
-      (!q || [e.asset, e.kindLabel, e.notes, e.doneBy, e.byName].join(' ').toLowerCase().includes(q)));
-    let month = '';
-    const items = list.map(e => {
-      const head = e.month !== month ? `<div class="bmonth">${esc(month = e.month)}</div>` : '';
-      return head + `<div class="item">
-        <div class="row"><b>${esc(e.kindLabel)} · ${esc(e.icon)} ${esc(e.asset)}</b>${e.cost ? `<span class="amt">${rupees(e.cost)}</span>` : ''}</div>
+    const entryHtml = (e, withAsset) => `<div class="item bentry">
+        <div class="row"><b>${esc(e.kindLabel)}${withAsset ? ` · ${esc(e.icon)} ${esc(e.asset)}` : ''}</b>${e.cost ? `<span class="amt">${rupees(e.cost)}</span>` : ''}</div>
         <div class="muted" style="font-size:13px">${esc(e.when)}${e.litres ? ' · ' + e.litres + ' L' : ''}${e.doneBy ? ' · by ' + esc(e.doneBy) : ''}</div>
         ${e.notes ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(e.notes)}</div>` : ''}
         <div class="row" style="margin-top:4px"><span class="hint" style="margin:0">Written by ${esc(e.byName || e.by)}${e.edited ? ' · edited' : ''}</span>
           ${e.canEdit ? `<span><button class="btn small secondary" data-bedit="${esc(e.id)}">✏️</button> <button class="btn small secondary" data-bdel="${esc(e.id)}">🗑️</button></span>` : ''}</div>
       </div>`;
-    }).join('');
+    const byMonth = (list, withAsset) => { let month = ''; return list.map(e =>
+      (e.month !== month ? `<div class="bmonth">${esc(month = e.month)}</div>` : '') + entryHtml(e, withAsset)).join(''); };
+    const known = {}; r.cards.forEach(c => { known[c.id] = 1; });
+    const removed = r.entries.filter(e => !known[e.assetId]);
+    const cardHtml = c => {
+      const open = bldOpen.has(c.id), mine = r.entries.filter(e => e.assetId === c.id);
+      return `<div class="item bcard${open ? ' on' : ''}" data-bcard="${esc(c.id)}">
+        <div class="bhead"><div class="row"><b>${esc(c.icon)} ${esc(c.name)}</b><span class="row" style="gap:6px">${bStatus(c)}<span class="bcaret">${open ? '▴' : '▾'}</span></span></div>
+        ${bLine(c.service, '🔧 Last service')}${bLine(c.diesel)}${bLine(c.battery)}${!c.service && c.repair ? bLine(c.repair) : ''}
+        <div class="hint" style="margin:2px 0 0">${c.count ? `📓 ${c.count} ${c.count === 1 ? 'entry' : 'entries'}` : 'Nothing logged yet'}${c.interval ? ` · service every ${c.interval} days` : ''}</div></div>
+        ${open ? `<div class="bbody">${r.canEdit ? `<button class="btn small" data-badd="${esc(c.id)}">➕ Add for ${esc(c.name)}</button>` : ''}
+          ${mine.length ? byMonth(mine, false) : '<div class="muted" style="padding:8px 0">No entries yet.</div>'}</div>` : ''}</div>`;
+    };
+    const q = bldQ.trim().toLowerCase();
+    const found = q ? r.entries.filter(e => [e.asset, e.kindLabel, e.notes, e.doneBy, e.byName, e.month].join(' ').toLowerCase().includes(q)) : [];
+    const removedCard = removed.length ? `<div class="item bcard${bldOpen.has('_removed') ? ' on' : ''}" data-bcard="_removed">
+        <div class="bhead"><div class="row"><b>🗂️ Removed items</b><span class="bcaret">${bldOpen.has('_removed') ? '▴' : '▾'}</span></div>
+        <div class="hint" style="margin:2px 0 0">📓 ${removed.length} old entries</div></div>
+        ${bldOpen.has('_removed') ? `<div class="bbody">${byMonth(removed, true)}</div>` : ''}</div>` : '';
     view.innerHTML = `${bldTop(r.tower)}
-      <div class="card list">${cards}</div>
-      ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : ''}
-      <div class="row" style="gap:8px;margin:12px 0 6px"><input id="bQ" placeholder="🔍 Search the log (e.g. diesel, battery, Ramesh)" value="${esc(bldQ)}" style="flex:1">
-        ${bldAsset ? '<button class="btn small secondary" id="bAll">Show all</button>' : ''}</div>
-      ${bldAsset ? `<div class="hint">Showing ${esc((r.cards.find(c => c.id === bldAsset) || {}).name || '')} only - tap the card again or Show all.</div>` : ''}
-      ${list.length ? `<div class="card list">${items}</div>` : `<div class="card muted">${r.entries.length ? 'No entries match.' : 'The building log is empty. Association and committee members can add entries.'}</div>`}
+      <div class="row" style="gap:8px;margin:0 0 10px"><input id="bQ" placeholder="🔍 Search the log (e.g. diesel, battery, Ramesh)" value="${esc(bldQ)}" style="flex:1">
+        ${q ? '<button class="btn small secondary" id="bClr">✕ Clear</button>' : ''}</div>
+      ${q ? (found.length ? `<div class="hint">${found.length} found</div><div class="card list">${byMonth(found, true)}</div>` : '<div class="card muted">No entries match.</div>')
+          : `<div class="card list">${r.cards.map(cardHtml).join('')}${removedCard}</div>
+             ${r.canEdit ? '<button class="btn add-btn" id="bAdd">➕ Add log entry</button>' : ''}`}
       ${r.canAssets ? bldAssetEditor(r) : ''}
-      <p class="hint">Everyone in the tower can read the log. Association members, committee members and admins add entries.</p>`;
+      <p class="hint">Tap an item to see its log. Everyone in the tower can read the log. Association members, committee members and admins add entries.</p>`;
     bindBldTop();
-    view.querySelectorAll('[data-basset]').forEach(el => el.onclick = () => { bldAsset = bldAsset === el.dataset.basset ? '' : el.dataset.basset; show('building'); });
-    if ($('#bAll')) $('#bAll').onclick = () => { bldAsset = ''; show('building'); };
+    view.querySelectorAll('[data-bcard]').forEach(el => el.querySelector('.bhead').onclick = () => {
+      const id = el.dataset.bcard; bldOpen.has(id) ? bldOpen.delete(id) : bldOpen.add(id); show('building'); });
+    view.querySelectorAll('[data-badd]').forEach(b => b.onclick = () => { bldAsset = b.dataset.badd; showBuildingForm(r, null); });
+    if ($('#bClr')) $('#bClr').onclick = () => { bldQ = ''; show('building'); };
     let qt = null;
     $('#bQ').oninput = e => { clearTimeout(qt); qt = setTimeout(() => { bldQ = e.target.value; const pos = e.target.selectionStart;
       show('building').then(() => { const i = $('#bQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
-    if ($('#bAdd')) $('#bAdd').onclick = () => showBuildingForm(r, null);
+    if ($('#bAdd')) $('#bAdd').onclick = () => { bldAsset = ''; showBuildingForm(r, null); };
     const byId = {}; r.entries.forEach(e => { byId[e.id] = e; });
     view.querySelectorAll('[data-bedit]').forEach(b => b.onclick = () => showBuildingForm(r, byId[b.dataset.bedit]));
     view.querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => {

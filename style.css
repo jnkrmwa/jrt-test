@@ -149,8 +149,12 @@ main { padding-bottom: calc(var(--tabs-h, 64px) + 24px); }
 a.btn { text-decoration: none; text-align: center; }
 
 /* Building tab */
-.bcard { cursor: pointer; }
-.bcard.on { background: var(--tint); border-radius: 10px; }
+.bcard .bhead { cursor: pointer; }
+.bcard.on { background: #f8fafc; border-radius: 10px; }
+.bcard.on .bhead { padding-bottom: 6px; border-bottom: 1px dashed #d1d5db; }
+.bcaret { font-size: 18px; color: var(--muted); }
+.bbody { padding: 8px 0 2px 6px; }
+.bbody .bentry { background: #fff; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
 .bmonth { font-weight: 700; color: var(--navy); font-size: 13px; padding: 10px 2px 2px; border-bottom: 1px solid #e5e7eb; }
 .seg button[disabled] { opacity: .5; }
 /* Building - tasks */
