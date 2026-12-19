@@ -210,3 +210,13 @@ label.wline span.wamt { flex: none; }
 .gpie { --p: 100%; width: 110px; height: 110px; margin: 0 auto; border-radius: 50%; border: 4px solid #7c3aed;
         background: conic-gradient(#7c3aed var(--p), #fff 0); }
 .gpie-t { font-size: 22px; font-weight: 800; color: #111; margin-top: 6px; }
+
+/* gate: the resident's answer - big solid colour + big picture; the matching button pulses, the others fade */
+.gate-answer { margin-top: 12px; padding: 18px 12px; border-radius: 18px; text-align: center; color: #fff; }
+.gate-answer.ok { background: #16a34a; } .gate-answer.warn { background: #d97706; } .gate-answer.bad { background: #dc2626; }
+.gate-answer .ga-ico { font-size: 72px; line-height: 1.1; }
+.gate-answer .ga-txt { font-size: 32px; font-weight: 900; letter-spacing: 1px; }
+.gate-answer .ga-at { font-size: 14px; margin-top: 4px; opacity: .95; }
+.btn.ga-pick { transform: scale(1.12); box-shadow: 0 0 0 5px #111; animation: gapulse 1s ease-in-out infinite; }
+.btn.ga-dim { opacity: .35; }
+@keyframes gapulse { 50% { transform: scale(1.2); } }

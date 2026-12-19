@@ -2092,10 +2092,16 @@
               try {
                 const s = await api('gateAskStatus', { id: askId });
                 if (s.reply) {
-                  const map = { up: ['ok', 'sent', 'ALLOW'], gate: ['warn', 'kept', 'LEAVE AT GATE'], back: ['bad', 'denied', 'SEND BACK'] }[s.reply];
-                  box.innerHTML = `<div class="gate-res ${map[0]}" style="font-size:20px">Resident says: <b>${map[2]}</b> <span class="muted">(${esc(s.at)})</span></div>`;
-                  b.textContent = '✅ Answer received';
-                  $('#res').querySelectorAll('[data-act]').forEach(x => { x.style.outline = x.dataset.act === map[1] ? '3px solid #f59e0b' : ''; });
+                  const map = { up: ['ok', 'sent', 'ALLOW', '✅🛵'], gate: ['warn', 'kept', 'LEAVE AT GATE', '📦'], back: ['bad', 'denied', 'SEND BACK', '⛔'] }[s.reply];
+                  // the guard may not read: a big solid-colour panel with a big picture, and the matching button pulses
+                  box.innerHTML = `<div class="gate-answer ${map[0]}"><div class="ga-ico">${map[3]}</div><div class="ga-txt">${map[2]}</div>
+                    <div class="ga-at">Resident answered · ${esc(s.at)}</div></div>`;
+                  b.style.display = 'none';
+                  $('#res').querySelectorAll('[data-act]').forEach(x => {
+                    const hit = x.dataset.act === map[1];
+                    x.style.outline = ''; x.classList.toggle('ga-pick', hit); x.classList.toggle('ga-dim', !hit);
+                  });
+                  box.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
                   return;
                 }
