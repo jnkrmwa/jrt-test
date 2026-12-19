@@ -353,10 +353,25 @@
         <div class="card list">${q.pending.map(x => reqCard(x, admin, true)).join('')}</div>` : ''}
       ${q.recent.length ? `<details class="card"><summary><b>${admin ? 'Recent app entries' : 'My entries'}</b> (${q.recent.length})</summary>
         <div class="list">${q.recent.map(x => reqCard(x, admin, false)).join('')}</div></details>` : ''}`;
+    // ⏳ waiting for transfer, grouped by who paid (how much to send each person); the bank team ticks + marks them
+    const byWho = {};
+    r.expenses.filter(e => !e.transferred).forEach(e => { (byWho[e.paidBy || '–'] = byWho[e.paidBy || '–'] || []).push(e); });
+    const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
+    const whoList = Object.entries(byWho).map(([who, l]) => ({ who, l: l.sort((a, b) => a.ts - b.ts), total: l.reduce((s, e) => s + e.amount, 0) }))
+      .sort((a, b) => b.total - a.total);
+    const waitHtml = !whoList.length ? '' : `<h2>⏳ Waiting for transfer (${r.pendingCount}) · ${rs(r.pendingAmount)}</h2>
+      <div class="card list">${whoList.map((g, gi) => `<div class="item" data-wgrp="${gi}">
+        <div class="row"><b>👤 ${esc(g.who)}</b><b>${rs(g.total)}</b></div>
+        <div class="muted" style="font-size:13px">${g.l.length} expense${g.l.length > 1 ? 's' : ''} · send ${rs(g.total)} in one transfer</div>
+        ${g.l.map(e => `<label class="${r.canMark ? 'check' : ''} wline">${r.canMark ? `<input type="checkbox" checked data-wrow="${e.row}">` : '•'}
+          <span>${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))} · ${esc(e.description)}</span><b>${rs(e.amount)}</b></label>`).join('')}
+        ${r.canMark ? `<div class="actions"><button class="btn small" data-wmark="${gi}">✅ Mark transferred</button></div>` : ''}</div>`).join('')}</div>
+      ${r.canMark ? '<div class="hint" style="padding:0 4px 10px">After sending the money, tick what you sent and tap ✅ Mark transferred. The member gets a message to check their bank account.</div>' : ''}`;
     view.innerHTML = `
       <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
       ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
       ${reqHtml}
+      ${waitHtml}
       ${r.expenses.length ? `<div class="card ledger-card">
         <div class="row ledger-title"><b>Expenses · last ${expDays} days</b><span class="muted">newest first</span></div>
         <div class="ledger-wrap"><table class="ledger exp">
@@ -377,6 +392,23 @@
     if ($('#expOlder')) $('#expOlder').onclick = () => { const y = window.scrollY; expDays += 30; show('expenses').then(() => window.scrollTo(0, y)); };
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
     if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
+    const byRow = {};
+    r.expenses.forEach(e => { byRow[e.row] = e; });
+    view.querySelectorAll('[data-wmark]').forEach(b => b.onclick = async () => {
+      const g = whoList[b.dataset.wmark];
+      const picked = [...b.closest('.item').querySelectorAll('[data-wrow]:checked')].map(x => byRow[x.dataset.wrow]);
+      if (!picked.length) { toast('Tick the expenses you transferred.'); return; }
+      const total = picked.reduce((s, e) => s + e.amount, 0);
+      if (!confirm('Mark as transferred to ' + g.who + '?\n\n' + picked.map(e => '• ' + e.description + ' – ' + rs(e.amount)).join('\n') +
+        '\n\nTotal ' + rs(total) + '\n\n' + g.who + ' gets a message to check their bank account.')) return;
+      b.disabled = true;
+      try {
+        const x = await api('expenseMarkTransferred', { tower: r.tower, items: picked.map(e => ({ row: e.row, description: e.description, amount: e.amount })) });
+        toast(x.marked ? 'Marked transferred ✅' + (x.informed.length ? ' · Told: ' + x.informed.join(', ') : '') : 'Already marked');
+        if (x.notFound && x.notFound.length) alert('Marked ✅ but could not find who to tell (please inform them yourself):\n\n' + x.notFound.join('\n'));
+        show('expenses');
+      } catch (e) { toast(e.message); b.disabled = false; }
+    });
     bindRequestButtons(() => show('expenses'));
   }
 
