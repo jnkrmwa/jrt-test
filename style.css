@@ -187,3 +187,16 @@ table.ledger.members td.role span { display: inline-block; margin: 0 2px; }
 .wamt { flex: none; margin-left: 8px; font-weight: 500; color: #111; white-space: nowrap; text-align: right; }
 label.wline, label.wline span { color: #111; }
 label.wline span.wamt { flex: none; }
+
+/* gate phone: a colour for every button (guards may not read English) + spinning circle while busy */
+#gCode { background: #2563eb !important; } #gWalk { background: #7c3aed !important; } #gDel { background: #ea580c !important; }
+.btn.warn { background: #d97706; color: #fff; }
+.btn.gate-blue { background: #2563eb; color: #fff; }
+.btn.gate-ask { background: #7c3aed; color: #fff; }
+.btn.gate-grey { background: #6b7280; color: #fff; }
+.btn.gate-left { background: #475569; color: #fff; }
+.filters .chip.co { font-size: 16px; padding: 8px 14px; border-radius: 22px; border-width: 3px; margin: 3px 2px; }
+.filters .chip.co.on { outline: 4px solid #111; outline-offset: 2px; transform: scale(1.08); }
+.filters .chip.co.on::before { content: '✔ '; }
+.gspin { width: 46px; height: 46px; margin: 16px auto; border: 6px solid #d1d5db; border-top-color: #2563eb; border-radius: 50%; animation: gspin .8s linear infinite; }
+@keyframes gspin { to { transform: rotate(360deg); } }
