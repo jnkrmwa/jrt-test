@@ -204,3 +204,9 @@ label.wline span.wamt { flex: none; }
 /* gate phone: the picture first - emojis on gate buttons are big (text label kept) */
 .ge { font-size: 1.6em; line-height: 1; vertical-align: middle; }
 .filters .chip.co .ge { font-size: 1.4em; }
+
+/* gate: countdown pie while waiting for the resident (full -> white over 3 minutes) */
+.gpie-wrap { text-align: center; margin: 14px 0 4px; }
+.gpie { --p: 100%; width: 110px; height: 110px; margin: 0 auto; border-radius: 50%; border: 4px solid #7c3aed;
+        background: conic-gradient(#7c3aed var(--p), #fff 0); }
+.gpie-t { font-size: 22px; font-weight: 800; color: #111; margin-top: 6px; }

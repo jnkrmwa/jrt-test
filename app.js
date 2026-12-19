@@ -2074,8 +2074,18 @@
             b.disabled = true;
             askId = a.id; b.textContent = '🔔 Asked - waiting for the answer…';
             $('#askRes').innerHTML = `<div class="gate-res call">⏳ Waiting for ${esc(f.flat)} to answer${a.phones ? ` (popup on ${a.phones} phone${a.phones > 1 ? 's' : ''})` : ''}…</div>
-              ${a.phones ? '' : '<div class="gate-res warn">⚠️ This flat has no app popups turned on - please call.</div>'}`;
+              ${a.phones ? '' : '<div class="gate-res warn">⚠️ This flat has no app popups turned on - please call.</div>'}`
+              + '<div class="gpie-wrap"><div class="gpie" id="askPie"></div><div class="gpie-t" id="askPieT">3:00</div></div>';
             const started = Date.now(), box = $('#askRes');
+            // countdown pie: full circle -> empties to white over the 3 minutes the guard waits
+            const pieTick = setInterval(() => {
+              const pie = $('#askPie');
+              if (!pie || !document.body.contains(pie)) return clearInterval(pieTick);   // answered / timed out / left the screen
+              const left = Math.max(0, 180 - (Date.now() - started) / 1000);
+              pie.style.setProperty('--p', (left / 180 * 100).toFixed(2) + '%');
+              $('#askPieT').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
+              if (!left) clearInterval(pieTick);
+            }, 250);
             const poll = async () => {
               if (!document.body.contains(box)) return;                      // guard left this screen
               if (Date.now() - started > 3 * 60e3) { box.innerHTML = '<div class="gate-res warn">📵 No answer in 3 minutes - please call the flat.</div>'; return; }
