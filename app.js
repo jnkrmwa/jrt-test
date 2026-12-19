@@ -873,8 +873,9 @@
           <td class="d"><b>${esc(m.isSecurity ? '🚪' : m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}${m.isSecurity ? '<div class="sub">gate</div>' : ''}</td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.isSecurity ? '👮' : ''}${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 committee member (approves expenses up to ₹2,000) · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
+          <td class="c role">${[[m.isSecurity, '👮', 'gate phone'], [m.isTenant, '🔑', 'tenant'], [m.admin, '🛠️', 'admin'], [m.team, '👥', 'committee member'],
+            [m.association, '🏛️', 'association'], [m.bank, '🏦', 'bank'], [m.temple, '🛕', 'temple']].filter(x => x[0]).map(x => `<span title="${x[2]}">${x[1]}</span>`).join('')}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 👥 committee member (approves expenses up to ₹2,000) · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -903,7 +904,7 @@
         Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
         Setup row (or disable the login below).</div></div>` : `<div class="card">
         <b>Role</b>
-        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Committee Member - can approve expenses of their tower up to ₹2,000</label>
+        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 👥 Committee Member - can approve expenses of their tower up to ₹2,000</label>
         <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower (any amount)</label>
         <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
         <label class="check"><input type="checkbox" id="gTemple" ${m.temple ? 'checked' : ''}> 🛕 Temple - can add Saibaba Temple fund entries</label>
