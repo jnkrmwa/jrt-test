@@ -16,7 +16,7 @@ button.link { background: none; border: 0; color: inherit; font: inherit; font-s
 main { padding: 16px; padding-bottom: 96px; max-width: 640px; margin: 0 auto; }
 #tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: #fff; border-top: 1px solid #e5e7eb;
   padding-bottom: env(safe-area-inset-bottom); }
-#tabs button { flex: 1; background: none; border: 0; padding: 8px 0 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+#tabs button { flex: 1; background: none; border: 0; padding: 8px 0 10px; font-size: 12px; color: #6b7280; cursor: pointer; }   /* unselected tabs stay grey: the selected one stands out */
 #tabs button span { display: block; font-size: 22px; }
 #tabs button.active { color: var(--navy); font-weight: 700; }
 h1 { font-size: 22px; margin: 4px 0 14px; color: var(--navy); }
@@ -44,7 +44,7 @@ input:focus { outline: 2px solid var(--blue); border-color: transparent; }
 .seg button.on { background: #fff; color: var(--navy); }
 #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #111827; color: #fff;
   padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90%; z-index: 10; }
-.spinner { text-align: center; color: var(--muted); padding: 30px 0; }
+.spinner { text-align: center; color: #6b7280; padding: 30px 0; }
 .who { text-align: right; line-height: 1.2; max-width: 55%; }
 #whoName { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #whoFlat { font-size: 12px; opacity: .8; }
@@ -152,7 +152,7 @@ a.btn { text-decoration: none; text-align: center; }
 .bcard .bhead { cursor: pointer; }
 .bcard.on { background: #f8fafc; border-radius: 10px; }
 .bcard.on .bhead { padding-bottom: 6px; border-bottom: 1px dashed #d1d5db; }
-.bcaret { font-size: 18px; color: var(--muted); }
+.bcaret { font-size: 18px; color: #6b7280; }
 .bbody { padding: 8px 0 2px 6px; }
 .bbody .bentry { background: #fff; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
 .bmonth { font-weight: 700; color: var(--navy); font-size: 13px; padding: 10px 2px 2px; border-bottom: 1px solid #e5e7eb; }
