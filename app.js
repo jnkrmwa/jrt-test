@@ -332,6 +332,7 @@
         ${x.hasReceipt ? `<button class="btn small secondary" data-receipt="${esc(x.id)}">🧾 Receipt</button>` : ''}
         ${x.canDecide ? `<button class="btn small ok" data-approve="${esc(x.id)}">Approve</button>
                               <button class="btn small bad" data-reject="${esc(x.id)}">Reject</button>` : ''}
+        ${x.canDecide && x.phone ? `<a class="btn small secondary" href="tel:+91${esc(x.phone)}" title="Call ${esc(x.byName || x.by)} to confirm">📞 Call</a>` : ''}
         ${x.canEdit ? `<button class="btn small secondary" data-edit="${esc(x.id)}">✏️ Edit</button>` : ''}
         ${pending && x.mine ? `<button class="btn small secondary" data-cancel="${esc(x.id)}">Withdraw</button>` : ''}
       </div></div>`;
