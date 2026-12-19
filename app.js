@@ -151,9 +151,7 @@
     $('#tabs [data-tab="gate"]').hidden = !me.gate;
     $('#tabs [data-tab="building"]').hidden = !me.building;     // only once the server has the Building tab (me.building)          // only once the server has the gate pass (me.gate)
     fitTabs();
-    let start = (location.hash || '').slice(1);             // opened from a popup / WhatsApp link: #notices / #expenses
-    const sub = start.split('-');                           // #building-tasks / #building-services: that section
-    if (sub[0] === 'building' && ['log', 'tasks', 'services'].includes(sub[1])) { start = 'building'; bldSec = sub[1]; }
+    const start = linkTab((location.hash || '').slice(1));  // opened from a popup / WhatsApp link: #notices / #building-services-plumber
     show([...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
          && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -1089,6 +1087,8 @@
         <label for="nTitle">Title</label><input id="nTitle" maxlength="80" placeholder="e.g. Water supply stopped on Sunday" value="${esc(n ? n.title : '')}">
         <label for="nText">Message</label><textarea id="nText" maxlength="4000" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
         <div class="hint" id="nCount" style="text-align:right"></div>
+        <label for="nLink">🔗 Link to (popup, WhatsApp and a button on the notice)</label>
+        <select id="nLink">${NOTICE_PAGES.map(([v, l]) => `<option value="${v}" ${(n ? n.link || '' : '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         <label class="check"><input type="checkbox" id="nWa"> 📲 Also send on WhatsApp to the tower group</label>
         <div class="hint" id="nWaHint"></div>
         <button class="btn" id="nSave">${n ? 'Save changes' : 'Post notice'}</button>
@@ -1102,10 +1102,18 @@
     $('#nBack').onclick = () => show('admin');
     const nCount = () => { const l = $('#nText').value.length;          // emojis count as 2 (same as the server check)
       $('#nCount').textContent = l.toLocaleString('en-IN') + ' / 4,000' + (l >= 4000 ? ' – limit reached, the rest was cut' : ''); };
-    $('#nText').oninput = nCount; nCount();
+    let linkTouched = !!(n && n.link);                       // suggest a Services link from the words (plumber, leak, AC ...)
+    $('#nLink').onchange = () => { linkTouched = true; };
+    const suggest = () => {
+      if (linkTouched) return;
+      const words = $('#nTitle').value + ' ' + $('#nText').value;
+      const k = Object.keys(SVC_WORDS).find(c => SVC_WORDS[c].test(words));
+      $('#nLink').value = k ? 'building-services-' + k : '';
+    };
+    $('#nText').oninput = () => { nCount(); suggest(); }; $('#nTitle').oninput = suggest; nCount();
     $('#nSave').onclick = async () => {
       const b = $('#nSave'); $('#err').textContent = '';
-      const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, whatsapp: $('#nWa').checked };
+      const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, link: $('#nLink').value, whatsapp: $('#nWa').checked };
       if (n) { data.row = n.row; data.oldTitle = n.title; }
       if (data.whatsapp && !confirm('Also send this notice on WhatsApp now?')) return;
       b.disabled = true;
@@ -1117,8 +1125,38 @@
     };
   }
 
+  // app links (popups, WhatsApp, notice buttons): tab, or building[-log|-tasks|-services[-<service type>]]
+  const SVC_TYPES = { plumber: '🚰 Plumber', electrician: '💡 Electrician', carpenter: '🪚 Carpenter', painter: '🎨 Painter',
+    ac: '❄️ AC / fridge repair', ro: '💧 RO / water purifier', appliance: '🔌 Appliance repair', pest: '🐜 Pest control',
+    cleaning: '🧹 Cleaning', mason: '🧱 Mason / tiles', gas: '🔥 Gas stove / cylinder', internet: '📶 Internet / cable TV',
+    generator: '⚡ Generator', lift: '🛗 Lift', cctv: '📹 CCTV / security', other: '🛠️ Other' };    // = server BLD_SVC_CATS
+  const SVC_WORDS = { plumber: /plumb|leak|tap |blockage|drain/i, electrician: /electric|wiring|switch|fan repair/i, carpenter: /carpent|furniture/i,
+    painter: /paint/i, ac: /\bac\b|a\.c\.|fridge|refrigerator/i, ro: /\bro\b|purifier/i, pest: /pest|termite|cockroach/i,
+    cleaning: /clean/i, mason: /mason|tile/i, gas: /gas stove|cylinder/i, internet: /internet|wifi|wi-fi|cable tv/i };
+  const NOTICE_PAGES = [['', 'None (just the notice)'], ['home', '💳 Pay maintenance'], ['expenses', '🧾 Expenses'],
+    ['balance', '📒 Balance sheet'], ['gate', '🚪 Gate'], ['building-log', '📓 Building log'], ['building-tasks', '✅ Building tasks'],
+    ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
+  const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
+  function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
+    const p = String(link || '').split('-');
+    if (p[0] === 'building' && ['log', 'tasks', 'services'].includes(p[1])) {
+      bldSec = p[1];
+      if (p[1] === 'services') { svcCat = SVC_TYPES[p[2]] ? p[2] : ''; svcQ = ''; }
+      return 'building';
+    }
+    return p[0] === 'building' ? 'building' : String(link || '');
+  }
+  document.addEventListener('click', e => {                 // 👉 button on a notice
+    const b = e.target.closest('[data-nlink]');
+    if (!b) return;
+    const t = linkTab(b.dataset.nlink);
+    const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'balance']
+      .includes(t) && !(me.isTenant && ['expenses', 'balance'].includes(t));
+    show(ok ? t : 'home');
+  });
   const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
-    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div></div>`;
+    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${n.link && linkLabel(n.link)
+      ? `<div class="actions"><button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button></div>` : ''}</div>`;
 
   async function renderNotices() {
     const list = await api('notices');
