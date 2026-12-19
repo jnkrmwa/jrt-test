@@ -873,9 +873,9 @@
           <td class="d"><b>${esc(m.isSecurity ? '🚪' : m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}${m.isSecurity ? '<div class="sub">gate</div>' : ''}</td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c role">${[[m.isSecurity, '👮', 'gate phone'], [m.isTenant, '🔑', 'tenant'], [m.admin, '🛠️', 'admin'], [m.association, '🏛️', 'association'],
+          <td class="c role">${[[m.isSecurity, '👮', 'gate phone'], [m.isTenant, '🏠', 'tenant'], [m.admin, '🛠️', 'admin'], [m.association, '🏛️', 'association'],
             [m.bank, '🏦', 'bank'], [m.team, '👥', 'committee member'], [m.temple, '🛕', 'temple']].filter(x => x[0]).map(x => `<span title="${x[2]}">${x[1]}</span>`).join('')}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 👥 committee member (approves expenses up to ₹2,000) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 👥 committee member (approves expenses up to ₹2,000) · 🛕 temple (adds temple entries) · 🏠 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -900,7 +900,7 @@
       </div>
       ${m.isSecurity ? `<div class="card"><b>Role</b><div class="muted">👮 Gate phone - fixed access: gate passes, visitors, deliveries
         and parcels only. Log in once on the gate phone with SECURITY (code goes to the Setup "security" mobile); it stays logged in
-        for 6 months. Guard names come from the Setup row "security" (Owner column, separated by /).</div></div>` : m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🔑 Tenant - fixed access: own flat's payments and dues,
+        for 6 months. Guard names come from the Setup row "security" (Owner column, separated by /).</div></div>` : m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🏠 Tenant - fixed access: own flat's payments and dues,
         Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
         Setup row (or disable the login below).</div></div>` : `<div class="card">
         <b>Role</b>
