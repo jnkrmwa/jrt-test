@@ -1832,8 +1832,16 @@
   const passIcon = new Image(); passIcon.src = 'icons/building.jpg';
   const passBand = new Image(); passBand.src = 'icons/building_band.jpg';
   const imgOk = i => i.complete && i.naturalWidth > 0;
-  function passImage(p) {
-    const W = 720, H = 1440, Y = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
+  // load a script from lib/ once, when first needed (QR maker for passes, QR reader for the gate phone)
+  const scriptLoads = {};
+  const loadScript = src => scriptLoads[src] || (scriptLoads[src] = new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = src; el.onload = res;
+    el.onerror = () => { delete scriptLoads[src]; rej(new Error('Could not load ' + src)); }; document.head.appendChild(el); }));
+  const PASS_QR = 'JRTPASS:';                               // QR text = PASS_QR + the 6-digit code (the guard's scanner reads it)
+  async function passImage(p) {
+    try { await loadScript('lib/qrcode.js'); } catch (e) { /* no QR: the pass still has the code */ }
+    const hasQr = typeof qrcode === 'function', Q = hasQr ? 340 : 0;   // room for the QR under the code
+    const W = 720, H = 1440 + Q, Y = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     const css = getComputedStyle(document.body), navy = (css.getPropertyValue('--navy') || '#1f3864').trim();
     const font = (w, s) => w + ' ' + s + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -1856,19 +1864,27 @@
     x.shadowColor = 'transparent'; x.shadowBlur = 0;
     centre((me.name || me.loginId) + ' has invited you', 270 + Y, '700', 38, '#1f2937');
     centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318 + Y, '500', 26, '#4b5563');
-    centre('Show this code to the security guard at the main gate', 380 + Y, '500', 24, '#6b7280');
+    centre(hasQr ? 'Show this code or the QR to the security guard at the main gate' : 'Show this code to the security guard at the main gate', 380 + Y, '500', 24, '#6b7280');
     // the code
     round(110, 420 + Y, W - 220, 150, 26); x.fillStyle = navy; x.fill();
     x.font = font('800', 96); x.fillStyle = '#fff'; x.textAlign = 'center';
     const code = String(p.code), gap = 14; let cw = 0; for (const ch of code) cw += x.measureText(ch).width + gap; cw -= gap;
     let cx = W / 2 - cw / 2; x.textAlign = 'left'; for (const ch of code) { x.fillText(ch, cx, 530 + Y); cx += x.measureText(ch).width + gap; }
+    // the same code as a QR (white card, quiet zone) - the guard scans it with the gate phone
+    if (hasQr) {
+      const qr = qrcode(0, 'M'); qr.addData(PASS_QR + code); qr.make();
+      const n = qr.getModuleCount(), box = 300, bx = (W - box) / 2, by = 600 + Y, cell = Math.floor((box - 40) / n), qs = cell * n;
+      round(bx, by, box, box, 18); x.fillStyle = '#fff'; x.fill();
+      x.fillStyle = '#111'; const ox = bx + (box - qs) / 2, oy = by + (box - qs) / 2;
+      for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) x.fillRect(ox + k * cell, oy + r * cell, cell, cell);
+    }
     // validity + place
-    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650 + Y, '700', 32, '#1f2937');
-    centre(p.multi ? 'Any number of entries' : 'One entry', 696 + Y, '500', 26, '#4b5563');
-    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750 + Y); x.lineTo(W - 110, 750 + Y); x.stroke();
-    centre('Janaki Rama Towers', 812 + Y, '700', 34, navy);
+    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650 + Y + Q, '700', 32, '#1f2937');
+    centre(p.multi ? 'Any number of entries' : 'One entry', 696 + Y + Q, '500', 26, '#4b5563');
+    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750 + Y + Q); x.lineTo(W - 110, 750 + Y + Q); x.stroke();
+    centre('Janaki Rama Towers', 812 + Y + Q, '700', 34, navy);
     const t = String(p.flat || '').split('-');
-    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860 + Y, '600', 28, '#374151');
+    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860 + Y + Q, '600', 28, '#374151');
     centre('Pass by JRT App', H - 50, '600', 20, '#9ca3af');
     return new Promise(res => c.toBlob(res, 'image/png'));
   }
@@ -1993,14 +2009,66 @@
     view.querySelectorAll('[data-col]').forEach(x => x.onclick = () => run(x, 'gateCollected', { id: x.dataset.col }, 'Handed over ✅'));
   }
 
+  // camera QR reader for the gate pass: Chrome's built-in detector, else lib/jsQR.js. Resolves the 6-digit code, or '' if closed
+  async function scanPassQr() {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+    catch (e) { toast('📷 Camera not allowed - allow the camera for this app, or type the code'); return ''; }
+    const ov = document.createElement('div'); ov.className = 'qr-scan';
+    ov.innerHTML = `<video playsinline muted></video><div class="qr-frame"></div>
+      <div class="qr-hint">📷 ➜ 🔳 Point at the QR on the pass</div><button class="btn bad" id="qrClose"><span class="ge">✖️</span> Close</button>`;
+    document.body.appendChild(ov);
+    const video = ov.querySelector('video'); video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* autoplay: muted + playsinline is allowed */ }
+    let detect = null;
+    try {
+      if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+        const bd = new BarcodeDetector({ formats: ['qr_code'] });
+        detect = async () => { const r = await bd.detect(video); return r.length ? r[0].rawValue : ''; };
+      }
+    } catch (e) { detect = null; }
+    if (!detect) {
+      try { await loadScript('lib/jsQR.js'); } catch (e) { /* handled below */ }
+      if (typeof jsQR === 'function') {
+        const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+        detect = async () => {
+          const w = video.videoWidth, h = video.videoHeight; if (!w) return '';
+          const k = Math.min(1, 640 / Math.max(w, h)); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+          cx.drawImage(video, 0, 0, cv.width, cv.height);
+          const r = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+          return r ? r.data : '';
+        };
+      }
+    }
+    return new Promise(res => {
+      let done = false;
+      const finish = v => { if (done) return; done = true; stream.getTracks().forEach(t => t.stop()); ov.remove(); res(v); };
+      ov.querySelector('#qrClose').onclick = () => finish('');
+      if (!detect) { toast('This phone cannot read QR codes here - type the code'); return finish(''); }
+      const tick = async () => {
+        if (done) return;
+        try {
+          const txt = String(await detect() || '');
+          const m = txt.startsWith(PASS_QR) ? txt.slice(PASS_QR.length).match(/^\d{6}$/) : txt.match(/^\s*(\d{6})\s*$/);
+          if (m) { if (navigator.vibrate) navigator.vibrate(150); return finish(m[1] || m[0]); }
+          if (txt) ov.querySelector('.qr-hint').textContent = '⛔ Not a JRT gate pass QR';
+        } catch (e) { /* frame not ready */ }
+        setTimeout(tick, 200);
+      };
+      tick();
+    });
+  }
+
   function guardCode() {
     view.innerHTML = `<h1>🎫 Visitor with code</h1>
-      <div class="card"><label for="c">6-digit code from the visitor</label>
-        <input id="c" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:6px;text-align:center" autofocus>
+      <div class="card"><button class="btn gate-blue" id="scan" style="font-size:20px;padding:16px"><span class="ge">📷</span> Scan QR</button>
+        <label for="c">or type the 6-digit code from the visitor</label>
+        <input id="c" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:6px;text-align:center">
         <button class="btn gate-blue" id="chk"><span class="ge">🔍</span> Check</button><div id="res"></div></div>
       <button class="btn secondary" id="back"><span class="ge">⬅️</span> Back</button>`;
     $('#back').onclick = guardHome;
     $('#c').onkeydown = e => { if (e.key === 'Enter') $('#chk').click(); };
+    $('#scan').onclick = async () => { const code = await scanPassQr(); if (code) { $('#c').value = code; $('#chk').click(); } };
     $('#chk').onclick = () => busy($('#chk'), async () => {
       try {
         const r = await api('gateCheck', { code: $('#c').value });
