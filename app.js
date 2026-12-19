@@ -309,7 +309,7 @@
     view.innerHTML = `
       <h1>My payments</h1>
       <div class="card row"><div>This month</div>${statusChip(pay.thisMonth)}</div>
-      ${payTable(pay.payments, 'All payments')}
+      ${payTable(pay.payments, 'Last 12 months')}
       <p class="muted">Payments appear here once the bank statement is processed.</p>`;
   }
 
