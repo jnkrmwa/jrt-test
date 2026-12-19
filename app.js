@@ -1773,7 +1773,7 @@
       <h1>Gate · Flat ${esc(r.flat)}</h1>
       ${(r.asks || []).map(a => `<div class="card" style="border-left:5px solid var(--warn)">
         <div><b>🛵 ${esc(a.company)} delivery at the gate</b></div>
-        <div class="muted">Asked at ${esc(a.time)} · <span data-askleft="${Date.now() + (180 - (a.age || 0)) * 1000}"></span></div>
+        <div class="muted">Asked at ${esc(a.time)} · <span data-askleft="${Date.now() + (120 - (a.age || 0)) * 1000}"></span></div>
         <div class="actions">${Object.entries(r.replies).map(([k, l]) =>
           `<button class="btn small ${k === 'up' ? 'ok' : k === 'back' ? 'bad' : ''}" data-reply="${esc(k)}" data-ask="${esc(a.id)}">${esc(l)}</button>`).join('')}</div></div>`).join('')}
       ${r.parcels.length ? `<h2>📦 Parcels at the gate (${r.parcels.length})</h2><div class="card list">${r.parcels.map(p => `
@@ -1802,7 +1802,7 @@
       ${r.log.length ? `<div class="card list">${r.log.map(x => `<div class="item">${gateLine(x)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
     const run = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (msg) toast(msg); show('gate'); } catch (e) { toast(e.message); b.disabled = false; } };
     $('#newPass').onclick = () => showNewPass();
-    // live countdown: the guard's screen waits 3 minutes for the answer, then the guard calls
+    // live countdown: the guard's screen waits 2 minutes for the answer, then the guard calls
     const ticks = [...view.querySelectorAll('[data-askleft]')];
     if (ticks.length) {
       const tick = () => {
@@ -2075,22 +2075,22 @@
             askId = a.id; b.textContent = '🔔 Asked - waiting for the answer…';
             $('#askRes').innerHTML = `<div class="gate-res call">⏳ Waiting for ${esc(f.flat)} to answer${a.phones ? ` (popup on ${a.phones} phone${a.phones > 1 ? 's' : ''})` : ''}…</div>
               ${a.phones ? '' : '<div class="gate-res warn">⚠️ This flat has no app popups turned on - please call.</div>'}`
-              + '<div class="gpie-wrap"><div class="gpie" id="askPie"></div><div class="gpie-t" id="askPieT">3:00</div></div>';
+              + '<div class="gpie-wrap"><div class="gpie" id="askPie"></div><div class="gpie-t" id="askPieT">2:00</div></div>';
             const started = Date.now(), box = $('#askRes');
-            // countdown pie: full circle -> empties to white over the 3 minutes the guard waits
+            // countdown pie: full circle -> empties to white over the 2 minutes the guard waits
             const pieTick = setInterval(() => {
               const pie = $('#askPie');
               if (!pie || !document.body.contains(pie)) return clearInterval(pieTick);   // answered / timed out / left the screen
-              const left = Math.max(0, 180 - (Date.now() - started) / 1000);
-              pie.style.setProperty('--p', (left / 180 * 100).toFixed(2) + '%');
+              const left = Math.max(0, 120 - (Date.now() - started) / 1000);
+              pie.style.setProperty('--p', (left / 120 * 100).toFixed(2) + '%');
               $('#askPieT').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
               if (!left) clearInterval(pieTick);
             }, 250);
             const poll = async () => {
               if (!document.body.contains(box)) return;                      // guard left this screen
-              if (Date.now() - started > 3 * 60e3) {                         // no answer: big picture - call; call not answered -> keep at gate
+              if (Date.now() - started > 2 * 60e3) {                         // no answer: big picture - call; call not answered -> keep at gate
                 box.innerHTML = `<div class="gate-answer call"><div class="ga-ico">📵 ➜ 📞</div><div class="ga-txt">NO RESPONSE – CALL</div>
-                  <div class="ga-at">No response in 3 minutes. Call the flat.</div></div>
+                  <div class="ga-at">No response in 2 minutes. Call the flat.</div></div>
                   <div class="gate-answer warn ga-small"><div class="ga-ico">📞❌ ➜ 📦</div><div class="ga-at">Call not answered? Keep it at the gate.</div></div>`;
                 b.style.display = 'none';
                 $('#res').querySelectorAll('[data-call]').forEach(x => x.classList.add('ga-pick'));
