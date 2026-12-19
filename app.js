@@ -2090,7 +2090,7 @@
               if (!document.body.contains(box)) return;                      // guard left this screen
               if (Date.now() - started > 3 * 60e3) {                         // no answer: big picture - call; call not answered -> keep at gate
                 box.innerHTML = `<div class="gate-answer call"><div class="ga-ico">📵 ➜ 📞</div><div class="ga-txt">NO ANSWER – CALL</div>
-                  <div class="ga-at">No answer in 3 minutes. Call the flat.</div></div>
+                  <div class="ga-at">No response in 3 minutes. Call the flat.</div></div>
                   <div class="gate-answer warn ga-small"><div class="ga-ico">📞❌ ➜ 📦</div><div class="ga-at">Call not answered? Keep it at the gate.</div></div>`;
                 b.style.display = 'none';
                 $('#res').querySelectorAll('[data-call]').forEach(x => x.classList.add('ga-pick'));
