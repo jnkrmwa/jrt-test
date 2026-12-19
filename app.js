@@ -324,7 +324,7 @@
 
   function reqCard(x, admin, pending) {
     return `<div class="item">
-      <div class="row"><div>${esc(x.description)}</div><div class="amt">${rupees(x.amount)}</div></div>
+      <div class="row"><div><b>${esc(x.description)}</b></div><div class="amt">${rupees(x.amount)}</div></div>
       <div class="row"><div class="muted">${esc(x.date)} · ${esc(x.paidBy)}${x.ratio ? ' · split ' + esc(x.ratio) : ''}${me.towers.length > 1 ? ' · ' + esc(towerName(x.tower)) : ''}</div>${reqChip(x.status)}</div>
       ${admin ? `<div class="muted">By ${esc(x.byName || '')} ${esc(x.by)} on ${esc(x.created)}</div>` : ''}
       ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}
