@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v106';
+const CACHE = 'jrt-shell-v107';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 // the API address for the popup buttons (config.js sets window.JRT_API_URL; there is no window in a service worker)
@@ -62,7 +62,11 @@ self.addEventListener('notificationclick', e => {
   }
   const target = new URL('./' + (e.notification.data.url || ''), self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.navigate(target).catch(() => {}); return c.focus(); }
+    const link = String(e.notification.data.url || '').replace(/^#/, '');
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) {     // app already open: tell it which page to show
+      c.postMessage({ open: link });
+      return c.focus();
+    }
     return self.clients.openWindow(target);
   }));
 });

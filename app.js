@@ -151,9 +151,7 @@
     $('#tabs [data-tab="gate"]').hidden = !me.gate;
     $('#tabs [data-tab="building"]').hidden = !me.building;     // only once the server has the Building tab (me.building)          // only once the server has the gate pass (me.gate)
     fitTabs();
-    const start = linkTab((location.hash || '').slice(1));  // opened from a popup / WhatsApp link: #notices / #building-services-plumber
-    show([...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
-         && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
+    openLink((location.hash || '').slice(1));             // opened from a popup / WhatsApp link: #notices / #building-services-plumber
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     pushRefresh();
   }
@@ -1183,14 +1181,26 @@
     }
     return p[0] === 'building' ? 'building' : String(link || '');
   }
+  // open an app link (popup, WhatsApp, notice button) on its page; pages this login cannot see -> Home
+  function openLink(link) {
+    const t = linkTab(link);
+    const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank']
+      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !(me.isTenant && ['expenses', 'balance'].includes(t));
+    return show(ok ? t : 'home');
+  }
   document.addEventListener('click', e => {                 // 👉 button on a notice
     const b = e.target.closest('[data-nlink]');
-    if (!b) return;
-    const t = linkTab(b.dataset.nlink);
-    const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'balance']
-      .includes(t) && !(me.isTenant && ['expenses', 'balance'].includes(t));
-    show(ok ? t : 'home');
+    if (b) openLink(b.dataset.nlink);
   });
+  // popup tapped while the app is already open (in the background): go to that popup's page
+  const openFromPopup = link => { if (me && !me.isSecurity && link) openLink(link); };
+  window.addEventListener('hashchange', () => {
+    const h = (location.hash || '').slice(1);
+    if (!h) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    openFromPopup(h);
+  });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) openFromPopup(e.data.open); });
   const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
     <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${n.link && linkLabel(n.link)
       ? `<div class="actions"><button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button></div>` : ''}</div>`;
