@@ -2088,7 +2088,18 @@
             }, 250);
             const poll = async () => {
               if (!document.body.contains(box)) return;                      // guard left this screen
-              if (Date.now() - started > 3 * 60e3) { box.innerHTML = '<div class="gate-res warn">📵 No answer in 3 minutes - please call the flat.</div>'; return; }
+              if (Date.now() - started > 3 * 60e3) {                         // no answer: big picture - call; call not answered -> keep at gate
+                box.innerHTML = `<div class="gate-answer call"><div class="ga-ico">📵 ➜ 📞</div><div class="ga-txt">NO ANSWER – CALL</div>
+                  <div class="ga-at">No answer in 3 minutes. Call the flat.</div></div>
+                  <div class="gate-answer warn ga-small"><div class="ga-ico">📞❌ ➜ 📦</div><div class="ga-at">Call not answered? Keep it at the gate.</div></div>`;
+                b.style.display = 'none';
+                $('#res').querySelectorAll('[data-call]').forEach(x => x.classList.add('ga-pick'));
+                $('#res').querySelectorAll('[data-act]').forEach(x => { x.style.outline = ''; x.classList.toggle('ga-dim', x.dataset.act !== 'kept');
+                  x.classList.toggle('ga-mark', x.dataset.act === 'kept'); });
+                if (navigator.vibrate) navigator.vibrate([400, 150, 400]);
+                box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+              }
               try {
                 const s = await api('gateAskStatus', { id: askId });
                 if (s.reply) {

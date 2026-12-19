@@ -220,3 +220,7 @@ label.wline span.wamt { flex: none; }
 .btn.ga-pick { transform: scale(1.12); box-shadow: 0 0 0 5px #111; animation: gapulse 1s ease-in-out infinite; }
 .btn.ga-dim { opacity: .35; }
 @keyframes gapulse { 50% { transform: scale(1.2); } }
+.gate-answer.call { background: #2563eb; }
+.gate-answer.ga-small { padding: 10px; } .gate-answer.ga-small .ga-ico { font-size: 44px; }
+a.btn.ga-pick { transform: scale(1.08); box-shadow: 0 0 0 5px #111; animation: gapulse 1s ease-in-out infinite; }
+.btn.ga-mark { box-shadow: 0 0 0 4px #111; }
