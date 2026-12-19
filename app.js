@@ -183,6 +183,7 @@
   };
 
   async function show(t) {
+    if (t !== 'expenses' && me && expTower && !me.towers.includes(expTower)) expTower = me.tower;   // bank team's other-tower view: Expenses only
     if (me && me.isSecurity) return startGuard();           // the gate login never sees member pages
     if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
     tab = t;
@@ -314,7 +315,7 @@
   }
 
   const towerName = t => (t === 'T1' ? 'Tower 1' : 'Tower 2');
-  const towerSeg = cur => (me.towers.length > 1 ? `<div class="seg">${me.towers.map(t =>
+  const towerSeg = (cur, list) => ((list = list || me.towers).length > 1 ? `<div class="seg">${list.map(t =>
     `<button data-t="${t}" class="${t === cur ? 'on' : ''}">${towerName(t)}</button>`).join('')}</div>` : '');
 
   const reqChip = s => ({ pending: '<span class="chip warn">⏳ Waiting approval</span>',
@@ -342,7 +343,8 @@
   async function renderExpenses() {
     const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
       (me.canAddExpense || me.canApproveExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
-    const seg = towerSeg(r.tower);
+    const seg = towerSeg(r.tower, me.expenseTowers || me.towers);     // bank team: both towers
+    const ownTower = me.towers.includes(r.tower);
     const cutoff = Date.now() - expDays * 864e5;
     const shownExp = r.expenses.filter(e => !e.transferred || !e.ts || e.ts >= cutoff);   // undated rows: always shown (cannot be put in a month)
     const olderCount = r.expenses.length - shownExp.length;
@@ -370,7 +372,7 @@
       ${r.canMark ? '<div class="hint" style="padding:0 4px 10px">After sending the money, tick what you sent and tap ✅ Mark transferred. The member gets a message to check their bank account.</div>' : ''}`;
     view.innerHTML = `
       <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
-      ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
+      ${me.canAddExpense && ownTower ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
       ${reqHtml}
       ${waitHtml}
       ${r.expenses.length ? `<div class="card ledger-card">
