@@ -165,7 +165,15 @@
     const n = [...document.querySelectorAll('#tabs button')].filter(b => !b.hidden).length || 1;
     const tabs = $('#tabs');
     tabs.style.setProperty('--cols', n <= 6 ? n : Math.ceil(n / 2));
-    requestAnimationFrame(() => { const h = tabs.offsetHeight; if (h) document.documentElement.style.setProperty('--tabs-h', h + 'px'); });
+    requestAnimationFrame(() => {
+      // a single word wider than its tab (e.g. "Maintenance" on a narrow phone): shrink that label instead of breaking the word
+      tabs.querySelectorAll('button').forEach(b => {
+        if (b.hidden) return;
+        b.style.fontSize = '';
+        for (let fs = 11; fs > 8 && b.scrollWidth > b.clientWidth + 1; fs -= 0.5) b.style.fontSize = fs + 'px';
+      });
+      const h = tabs.offsetHeight; if (h) document.documentElement.style.setProperty('--tabs-h', h + 'px');
+    });
   }
   window.addEventListener('resize', fitTabs);
   $('#logoutBtn').onclick = async () => {
@@ -182,6 +190,7 @@
       expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', building: '🏢 Building', bank: '🏦 Bank Account', dues: '💰 Dues', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    fitTabs();                                              // the bold active label may need a smaller font
     view.innerHTML = '<div class="spinner">Loading…</div>';
     view.dataset.tower = ['grid', 'balance', 'expenses', 'admin', 'building'].includes(t) ? (expTower || me.tower) : me.tower;
     try {
