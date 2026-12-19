@@ -1,7 +1,7 @@
 /* 'hidden' always wins (the #tabs / #topbar display:flex rules otherwise showed them on the login screen) */
 [hidden] { display: none !important; }
 :root {
-  --navy: #1f3864; --blue: #2f5496; --bg: #f4f6fa; --tint: #e0e7ff; --tint2: #c7d2fe; --card: #fff; --text: #1f2937; --muted: #6b7280;
+  --navy: #1f3864; --blue: #2f5496; --bg: #f4f6fa; --tint: #e0e7ff; --tint2: #c7d2fe; --card: #fff; --text: #111; --muted: #111;   /* grey faded on phones: all text black (user 2026-12-20) */
   --ok: #15803d; --okbg: #dcfce7; --warn: #b45309; --warnbg: #fef3c7; --bad: #b91c1c; --badbg: #fee2e2;
 }
 * { box-sizing: border-box; }
@@ -94,7 +94,7 @@ table.ledger { width: 100%; border-collapse: collapse; font-size: 13px; line-hei
 table.ledger th { background: var(--navy); color: #fff; font-weight: 700; padding: 8px 6px; text-align: left; white-space: nowrap; }
 table.ledger td { padding: 7px 6px; border-top: 1px solid #e5e7eb; vertical-align: top; }
 table.ledger tbody tr:nth-child(even) td { background: #f8fafc; }
-table.ledger .d { width: 46px; white-space: nowrap; color: #4b5563; }
+table.ledger .d { width: 46px; white-space: nowrap; color: #111; }
 table.ledger .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.ledger td.n:last-child { font-weight: 700; }
 table.ledger tr.cr td { background: var(--tint) !important; font-weight: 600; }
@@ -104,10 +104,10 @@ table.ledger.summary td { font-size: 14px; }
 table.ledger.summary tr.tot td { background: #e5e7eb !important; font-weight: 800; border-top: 2px solid #9ca3af; }
 .received { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px;
   padding: 10px 12px; background: var(--tint); border: 1px solid var(--tint2); border-radius: 10px; }
-table.ledger.exp td.who { white-space: nowrap; color: #4b5563; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+table.ledger.exp td.who { white-space: nowrap; color: #111; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
 table.ledger .s { width: 26px; text-align: center; }
 table.ledger tr.pend td { background: #fef9c3 !important; }
-table.ledger .sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
+table.ledger .sub { font-size: 12px; color: #111; margin-top: 2px; }
 /* tower colours (as in the WhatsApp balance-sheet images): T1 blue, T2 green.
    body = the member's own tower (top bar, buttons, tabs); #view = the tower being shown (admins can switch) */
 [data-tower="T1"] { --navy: #2962a8; --blue: #2962a8; --tint: #dbe8f7; --tint2: #b9d2ef; --bg: #eef4fb; }
