@@ -184,4 +184,6 @@ table.ledger.members td.role span { display: inline-block; margin: 0 2px; }
 
 /* waiting for transfer: the person's total stands out; item amounts are plain */
 .wtotal { font-size: 17px; font-weight: 800; color: #fff; background: #2f6b4f; padding: 3px 11px; border-radius: 999px; white-space: nowrap; }
-.wamt { font-weight: 400; color: #555; white-space: nowrap; }
+.wamt { flex: none; margin-left: 8px; font-weight: 500; color: #111; white-space: nowrap; text-align: right; }
+label.wline, label.wline span { color: #111; }
+label.wline span.wamt { flex: none; }
