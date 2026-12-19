@@ -364,10 +364,10 @@
       .sort((a, b) => b.total - a.total);
     const waitHtml = !whoList.length ? '' : `<h2>⏳ Waiting for transfer (${r.pendingCount}) · ${rs(r.pendingAmount)}</h2>
       <div class="card list">${whoList.map((g, gi) => `<div class="item" data-wgrp="${gi}">
-        <div class="row"><b>👤 ${esc(g.who)}</b><b>${rs(g.total)}</b></div>
-        <div class="muted" style="font-size:13px">${g.l.length} expense${g.l.length > 1 ? 's' : ''} · send ${rs(g.total)} in one transfer</div>
+        <div class="row"><b>👤 ${esc(g.who)}</b><span class="wtotal">${rs(g.total)}</span></div>
+        <div class="muted" style="font-size:13px">${g.l.length} expense${g.l.length > 1 ? 's' : ''} · send <b>${rs(g.total)}</b> in one transfer</div>
         ${g.l.map(e => `<label class="${r.canMark ? 'check' : ''} wline">${r.canMark ? `<input type="checkbox" checked data-wrow="${e.row}">` : '•'}
-          <span>${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))} · ${esc(e.description)}</span><b>${rs(e.amount)}</b></label>`).join('')}
+          <span>${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))} · ${esc(e.description)}</span><span class="wamt">${rs(e.amount)}</span></label>`).join('')}
         ${r.canMark ? `<div class="actions"><button class="btn small" data-wmark="${gi}">✅ Mark transferred</button></div>` : ''}</div>`).join('')}</div>
       ${r.canMark ? '<div class="hint" style="padding:0 4px 10px">After sending the money, tick what you sent and tap ✅ Mark transferred. The member gets a message to check their bank account.</div>' : ''}`;
     view.innerHTML = `
