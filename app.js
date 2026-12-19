@@ -2143,7 +2143,36 @@
   }
 
   // ---------------------------------------------------------------- start
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    // self-update: a member may keep the app open for days. Look for a new version when the app comes to the front
+    // (and every 5 min while it is on screen, e.g. the gate phone); once the new service worker takes over, reload ONCE on
+    // the same page - but never while someone is typing / has filled a form, or the guard is waiting for an answer.
+    const hadSW = !!navigator.serviceWorker.controller;      // first install also "changes" the controller: no reload then
+    let swReg = null, lastCheck = 0, updateReady = false;
+    navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {});
+    const checkUpdate = () => {
+      if (!swReg || Date.now() - lastCheck < 5 * 60e3) return;
+      lastCheck = Date.now(); swReg.update().catch(() => {});
+    };
+    const formBusy = () => {
+      const a = document.activeElement;
+      if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
+      if (document.querySelector('#askPie, .gspin')) return true;                 // guard waiting / a button still working
+      return [...document.querySelectorAll('#view input, #view textarea, #view select')].some(el =>
+        el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
+          : /^(checkbox|radio)$/.test(el.type) ? el.checked !== el.defaultChecked : el.value !== el.defaultValue);
+    };
+    const reloadIfSafe = () => {
+      if (!updateReady || formBusy()) return;
+      updateReady = false;
+      const page = me && !me.isSecurity && tab ? '#' + tab : '';                  // reopen on the same page
+      history.replaceState(null, '', location.pathname + location.search + page);
+      location.reload();
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) { updateReady = true; reloadIfSafe(); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); reloadIfSafe(); });
+    setInterval(() => { checkUpdate(); reloadIfSafe(); }, 30e3);   // update check itself at most every 5 min (checkUpdate)
+  }
   if (mustInstall()) {
     showInstallGate();          // phone browser tab: install first (the installed app opens normally)
   } else if (token()) {
