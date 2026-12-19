@@ -200,3 +200,7 @@ label.wline span.wamt { flex: none; }
 .filters .chip.co.on::before { content: '✔ '; }
 .gspin { width: 46px; height: 46px; margin: 16px auto; border: 6px solid #d1d5db; border-top-color: #2563eb; border-radius: 50%; animation: gspin .8s linear infinite; }
 @keyframes gspin { to { transform: rotate(360deg); } }
+
+/* gate phone: the picture first - emojis on gate buttons are big (text label kept) */
+.ge { font-size: 1.6em; line-height: 1; vertical-align: middle; }
+.filters .chip.co .ge { font-size: 1.4em; }

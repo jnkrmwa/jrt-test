@@ -1923,6 +1923,9 @@
   const CO_COLORS = { swiggy: ['#fc8019', '#fff'], zomato: ['#e23744', '#fff'], amazon: ['#ff9900', '#111'], flipkart: ['#2874f0', '#fff'],
     zepto: ['#5a189a', '#fff'], blinkit: ['#f8cb46', '#111'], bigbasket: ['#84c225', '#111'], urbanclap: ['#111', '#fff'], 'urban company': ['#111', '#fff'],
     courier: ['#8b5a2b', '#fff'], 'milk / paper': ['#0ea5e9', '#fff'], dunzo: ['#00d290', '#111'], other: ['#e5e7eb', '#111'] };
+  const CO_EMOJI = { swiggy: '🍔', zomato: '🍕', amazon: '📦', flipkart: '🛍️', zepto: '⚡', blinkit: '🛒', bigbasket: '🥦', urbanclap: '🧰',
+    'urban company': '🧰', courier: '✉️', 'milk / paper': '🥛', dunzo: '🛵', other: '❓' };
+  const coEmoji = c => CO_EMOJI[String(c).toLowerCase()] || '🛵';
   const coStyle = c => { const k = String(c).toLowerCase(), x = CO_COLORS[k] ||
     [['#0f766e', '#fff'], ['#be185d', '#fff'], ['#4d7c0f', '#fff'], ['#9a3412', '#fff']][[...k].reduce((s, ch) => s + ch.charCodeAt(0), 0) % 4];
     return `background:${x[0]};color:${x[1]};border-color:${x[0]}`; };
@@ -1938,7 +1941,7 @@
   function guardPick() {
     setGuardTop();
     view.innerHTML = `<h1>Who is on duty?</h1>
-      ${me.guards.length ? `<div class="card">${me.guards.map(g => `<button class="btn" data-g="${esc(g)}">👮 ${esc(g)}</button>`).join('')}</div>`
+      ${me.guards.length ? `<div class="card">${me.guards.map(g => `<button class="btn" data-g="${esc(g)}"><span class="ge">👮</span> ${esc(g)}</button>`).join('')}</div>`
         : '<div class="card err">No guard names yet. Ask the admin to add them in the Setup tab (row "security", names separated by /).</div>'}`;
     view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { localStorage.setItem(K('guard'), b.dataset.g); guardHome(); });
   }
@@ -1954,7 +1957,7 @@
     if (!guardName()) return guardPick();
     const b = board;
     view.innerHTML = `
-      <div class="row"><h1 style="margin:0">👮 ${esc(guardName())}</h1><button class="link" id="chg" style="color:var(--navy)">Change guard</button></div>
+      <div class="row"><h1 style="margin:0">👮 ${esc(guardName())}</h1><button class="link" id="chg" style="color:var(--navy)">🔄 Change guard</button></div>
       <div class="gate-big">
         <button id="gCode"><span>🎫</span>Visitor <b>with code</b></button>
         <button id="gWalk"><span>🚶</span>Visitor <b>no code</b></button>
@@ -1963,12 +1966,12 @@
       ${b.expected.length ? `<h2>✅ Expecting a delivery (allow)</h2><div class="card list">${b.expected.map(x => `<div class="item row">
         <div><b>${esc(x.flat)}</b> <span class="muted">${esc(x.flatName)}</span>${x.what ? '<div class="muted">' + esc(x.what) + '</div>' : ''}</div><span class="muted">till ${esc(x.until)}</span></div>`).join('')}</div>` : ''}
       ${b.inside.length ? `<h2>🏠 Visitors inside (${b.inside.length})</h2><div class="card list">${b.inside.map(x => `<div class="item row">
-        <div>${gateLine(x, true)}</div><button class="btn small gate-left" data-exit="${esc(x.id)}">🚶 Left</button></div>`).join('')}</div>` : ''}
+        <div>${gateLine(x, true)}</div><button class="btn small gate-left" data-exit="${esc(x.id)}"><span class="ge">🚶</span> Left</button></div>`).join('')}</div>` : ''}
       ${b.parcels.length ? `<h2>📦 Parcels at the gate (${b.parcels.length})</h2><div class="card list">${b.parcels.map(x => `<div class="item row">
-        <div>${gateLine(x, true)}</div><button class="btn small ok" data-col="${esc(x.id)}">🤝 Handed over</button></div>`).join('')}</div>` : ''}
+        <div>${gateLine(x, true)}</div><button class="btn small ok" data-col="${esc(x.id)}"><span class="ge">🤝</span> Handed over</button></div>`).join('')}</div>` : ''}
       <h2>Today</h2>
       ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
-      <button class="btn secondary" id="gRef">🔄 Refresh</button>`;
+      <button class="btn secondary" id="gRef"><span class="ge">🔄</span> Refresh</button>`;
     $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
     $('#gRef').onclick = guardHome;
     $('#gCode').onclick = guardCode;
@@ -1984,8 +1987,8 @@
     view.innerHTML = `<h1>🎫 Visitor with code</h1>
       <div class="card"><label for="c">6-digit code from the visitor</label>
         <input id="c" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:6px;text-align:center" autofocus>
-        <button class="btn gate-blue" id="chk">🔍 Check</button><div id="res"></div></div>
-      <button class="btn secondary" id="back">Back</button>`;
+        <button class="btn gate-blue" id="chk"><span class="ge">🔍</span> Check</button><div id="res"></div></div>
+      <button class="btn secondary" id="back"><span class="ge">⬅️</span> Back</button>`;
     $('#back').onclick = guardHome;
     $('#c').onkeydown = e => { if (e.key === 'Enter') $('#chk').click(); };
     $('#chk').onclick = () => busy($('#chk'), async () => {
@@ -1995,7 +1998,7 @@
         const info = p ? `<div style="margin-top:6px"><b>${esc(p.visitor)}</b> → flat <b>${esc(p.flat)}</b> <span class="muted">${esc(p.flatName || '')}</span></div>
           <div class="muted">${esc(p.purpose || '')}${p.purpose ? ' · ' : ''}${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}${p.multi ? ' · multi-entry' : ''}</div>` : '';
         $('#res').innerHTML = r.valid
-          ? `<div class="gate-res ok">✅ Valid pass${info}<button class="btn ok" id="letIn">✅ Let in</button></div>`
+          ? `<div class="gate-res ok">✅ Valid pass${info}<button class="btn ok" id="letIn"><span class="ge">✅</span> Let in</button></div>`
           : `<div class="gate-res bad">⛔ ${esc(r.reason)}${info}<div class="muted" style="margin-top:6px">Use "Visitor no code" to call the flat.</div></div>`;
         if (r.valid) $('#letIn').onclick = () => busy($('#letIn'), async () => {
           try { await api('gateEntry', { passId: p.id, guard: guardName() }); toast('Entry recorded ✅ - the flat is told'); guardHome(); }
@@ -2013,14 +2016,14 @@
       .filter(c => c !== 'Other').concat('Other');
     view.innerHTML = `<h1>${del ? '🛵 Delivery' : '🚶 Visitor without code'}</h1>
       <div class="card">
-        ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip co" data-c="${esc(c)}" style="${coStyle(c)}">${esc(c)}</button>`).join('')}</div>`
+        ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip co" data-c="${esc(c)}" style="${coStyle(c)}"><span class="ge">${coEmoji(c)}</span> ${esc(c)}</button>`).join('')}</div>`
               : `<label for="nm">Visitor's name</label><input id="nm" autocapitalize="words">`}
         <label for="fl">Flat</label>
         <select id="fl"><option value="">- choose the flat -</option>${(board && board.flats || []).map(g => `<optgroup label="${g.tower === 'T1' ? 'Tower 1' : 'Tower 2'}">${g.flats.map(f =>
           `<option value="${esc(f.flat)}">${esc(f.flat)} · ${esc(f.name || '')}</option>`).join('')}</optgroup>`).join('')}</select>
-        <button class="btn gate-blue" id="find">🔍 Find flat</button><div class="err" id="err"></div>
+        <button class="btn gate-blue" id="find"><span class="ge">🔍</span> Find flat</button><div class="err" id="err"></div>
       </div><div id="res"></div>
-      <button class="btn secondary" id="back">Back</button>`;
+      <button class="btn secondary" id="back"><span class="ge">⬅️</span> Back</button>`;
     let company = '';
     $('#back').onclick = guardHome;
     view.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
@@ -2043,14 +2046,14 @@
         const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
         $('#res').innerHTML = `<div class="card">
           <div><b>${esc(f.flat)}</b> · ${esc(f.name)}</div>${advice}
-          ${del && me.gateAsk ? `<button class="btn gate-ask" id="ask" style="margin-top:10px">🔔 Ask resident (popup)</button><div id="askRes"></div>` : ''}
-          <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small gate-blue" data-call href="tel:${esc(c.tel)}">📞 ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
+          ${del && me.gateAsk ? `<button class="btn gate-ask" id="ask" style="margin-top:10px"><span class="ge">🔔</span> Ask resident (popup)</button><div id="askRes"></div>` : ''}
+          <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small gate-blue" data-call href="tel:${esc(c.tel)}"><span class="ge">📞</span> ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
             : '<span class="muted">No phone number in Setup</span>'}</div>
           <div class="actions" style="margin-top:14px">${del
             ? [['sent', 'ok', '🛵 Sent'], ['kept', 'warn', '📦 Keep at gate'], ['denied', 'bad', '⛔ Sent back']].map(([a, c, l]) =>
-                `<button class="btn small ${c}" data-act="${a}" style="${a === rec ? 'outline:3px solid #f59e0b' : ''}">${l}</button>`).join('')
+                `<button class="btn small ${c}" data-act="${a}" style="${a === rec ? 'outline:3px solid #f59e0b' : ''}"><span class="ge">${l.split(' ')[0]}</span> ${l.split(' ').slice(1).join(' ')}</button>`).join('')
             : [['allowed', 'ok', '✅ Let in'], ['denied', 'bad', '⛔ Not allowed'], ['noanswer', 'gate-grey', '📵 No answer']].map(([a, c, l]) =>
-                `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div></div>`;
+                `<button class="btn small ${c}" data-act="${a}"><span class="ge">${l.split(' ')[0]}</span> ${l.split(' ').slice(1).join(' ')}</button>`).join('')}</div></div>`;
         $('#res').querySelectorAll('[data-call]').forEach(a => a.addEventListener('click', () => { called = true; }));
         // ask the resident: popup with Allow / Leave at gate; this screen shows the answer as soon as it comes
         let askId = '';
