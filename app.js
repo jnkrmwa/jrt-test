@@ -1058,7 +1058,8 @@
         <div class="row"><b>${esc(n.title)}</b><span class="chip">${esc(tl(n.tower))}</span></div>
         <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>
         <div class="muted" style="margin-top:6px">${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</div>
-        <div class="actions"><button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
+        <div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
+          <button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
           <button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button></div></div>`).join('')
         : '<div class="card muted">No notices yet.</div>'}`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
