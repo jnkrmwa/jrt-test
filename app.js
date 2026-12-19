@@ -151,8 +151,10 @@
     $('#tabs [data-tab="gate"]').hidden = !me.gate;
     $('#tabs [data-tab="building"]').hidden = !me.building;     // only once the server has the Building tab (me.building)          // only once the server has the gate pass (me.gate)
     fitTabs();
-    const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
-    show([...(me.gate ? ['gate'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
+    let start = (location.hash || '').slice(1);             // opened from a popup / WhatsApp link: #notices / #expenses
+    const sub = start.split('-');                           // #building-tasks / #building-services: that section
+    if (sub[0] === 'building' && ['log', 'tasks', 'services'].includes(sub[1])) { start = 'building'; bldSec = sub[1]; }
+    show([...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
          && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     pushRefresh();
