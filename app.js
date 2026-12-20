@@ -608,7 +608,7 @@
           <td class="n">${x.debit ? rupees(x.debit) : ''}</td><td class="n">${x.credit ? rupees(x.credit) : ''}</td>
           <td class="n">${x.balance === null ? '' : rupees(x.balance)}</td></tr>`).join('')
           : '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div>
-      <p class="hint">Newest first${r.total > r.rows.length ? ` · showing the latest ${r.rows.length} of ${r.total}` : ''}.</p>`;
+      <p class="hint">Newest first${r.monthLimit ? ` · 🗓️ last ${r.monthLimit} months` : ''}${r.total > r.rows.length ? ` · showing the latest ${r.rows.length} of ${r.total}` : ''}.</p>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { fundView = b.dataset.f; show('temple'); });
     if (!r.canAdd) return;
     $('#fShow').onclick = () => { $('#fForm').hidden = false; $('#fShow').hidden = true; $('#fDesc').focus(); };
