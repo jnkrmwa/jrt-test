@@ -148,6 +148,8 @@
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
+    // LegelIssueFlats (Setup): no Balance sheet / Expenses for this flat (the server refuses them too)
+    if (me.finance === false) ['balance', 'expenses'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = true; });
     $('#tabs [data-tab="gate"]').hidden = !me.gate;
     $('#tabs [data-tab="building"]').hidden = !me.building;     // only once the server has the Building tab (me.building)          // only once the server has the gate pass (me.gate)
     fitTabs();
@@ -834,7 +836,7 @@
         <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
         <b>${esc(r.monthName)}</b>
         <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled'}>›</button>
-      </div>
+      </div>${r.monthLimit ? `<div class="hint" style="margin:-6px 4px 10px">🗓️ Last ${r.monthLimit} months</div>` : ''}
       ${r.summary.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
         <thead><tr><th>Balances today</th><th class="n">₹</th></tr></thead>
         <tbody>${r.summary.map(x => `<tr class="${/total/i.test(x.label) ? 'tot' : ''}"><td>${esc(x.label)}</td><td class="n">${Math.round(x.value).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
@@ -1185,7 +1187,7 @@
   function openLink(link) {
     const t = linkTab(link);
     const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank']
-      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !(me.isTenant && ['expenses', 'balance'].includes(t));
+      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t));
     return show(ok ? t : 'home');
   }
   document.addEventListener('click', e => {                 // 👉 button on a notice
