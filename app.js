@@ -146,8 +146,8 @@
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     $('#tabs [data-tab="dues"]').hidden = !((me.groups || []).includes('Association') && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
-    // tenant login (T1-110-T): no Balance sheet, Expenses, Temple or Maintenance (the server refuses them too)
-    ['balance', 'expenses', 'temple', 'grid'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
+    // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
+    ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
     // LegelIssueFlats (Setup): no Balance sheet / Expenses for this flat (the server refuses them too)
     if (me.finance === false) ['balance', 'expenses'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = true; });
     $('#tabs [data-tab="gate"]').hidden = !me.gate;
@@ -1187,7 +1187,7 @@
   function openLink(link) {
     const t = linkTab(link);
     const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank']
-      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t)) && !(me.isTenant && t === 'grid');
+      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t));
     return show(ok ? t : 'home');
   }
   document.addEventListener('click', e => {                 // 👉 button on a notice
