@@ -833,9 +833,9 @@
     view.innerHTML = `
       <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
       <div class="card row">
-        <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
+        <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled style="visibility:hidden"'}>‹</button>
         <b>${esc(r.monthName)}</b>
-        <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled'}>›</button>
+        <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled style="visibility:hidden"'}>›</button>
       </div>${r.monthLimit ? `<div class="hint" style="margin:-6px 4px 10px">🗓️ Last ${r.monthLimit} months</div>` : ''}
       ${r.summary.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
         <thead><tr><th>Balances today</th><th class="n">₹</th></tr></thead>
