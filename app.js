@@ -979,15 +979,15 @@
         </details>
       </div>
       <h2>Last lines in the statement</h2>
-      ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
-        <thead><tr><th class="c" title="Processed">Proc.</th><th>Flat No</th><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+      ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger stmt">
+        <thead><tr><th class="c" title="Processed">✓</th><th>Flat</th><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
         <tbody>${st.rows.map(r => `<tr><td class="c">${r.done ? '✅' : ''}</td><td style="white-space:nowrap">${esc(r.flat)}</td>
-          <td class="d">${esc(r.date)}</td>
-          <td>${esc(r.desc)}</td>
+          <td class="d">${esc(String(r.date).replace(/ \d{4}$/, ''))}</td>
+          <td class="desc">${esc(r.desc)}</td>
           <td class="n">${r.debit ? Math.round(r.debit).toLocaleString('en-IN') : ''}</td>
           <td class="n">${r.credit ? Math.round(r.credit).toLocaleString('en-IN') : ''}</td>
           <td class="n">${Math.round(r.bal).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · view only · Proc. ✅ = processed (Y in the statement tab) · Flat No = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
+      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · view only · ✅ = processed (Y in the statement tab) · Flat = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
       <h2>Recent uploads from the app</h2>
       ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
         <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
