@@ -947,6 +947,7 @@
 
   // ---------------------------------------------------------------- bank page (admins + 'Bank' role only; the server checks it)
   // how far the statement is loaded, is an upload due, the last lines, upload (check first, nothing saved), recent uploads
+  const PDF_STATUS = { waiting: '⏳ waiting to be loaded', loaded: '✅ loaded', failed: '❌ could not be opened – please upload again' };
   async function renderBank() {
     const st = await api('statementStatus');
     const light = { ok: ['ok', '🟢 Up to date', 'No upload needed yet.'],
@@ -966,10 +967,16 @@
       </div>
       <div class="card">
         <b>Upload a statement</b>
-        <p class="muted" style="margin:6px 0 10px">From the bank website, download the statement as <b>XLS</b>, starting on or before
-          <b>${st.last ? esc(st.last.date) : 'the last loaded date'}</b> up to today. Then choose the file here – it is checked first.</p>
-        <input type="file" id="bFile" accept=".xls,.txt,.tsv,application/vnd.ms-excel,text/plain">
+        <p class="muted" style="margin:6px 0 10px">Download the statement from the bank as <b>XLS</b> or <b>PDF</b>, starting on or before
+          <b>${st.last ? esc(st.last.date) : 'the last loaded date'}</b> up to today. Then choose the file here.
+          A PDF needs the passcode you set when downloading it.</p>
+        <input type="file" id="bFile" accept=".xls,.txt,.tsv,.pdf,application/vnd.ms-excel,text/plain,application/pdf">
         <div id="bResult" style="margin-top:10px"></div>
+        <details style="margin-top:12px"><summary class="muted">PDF saved in the Drive folder directly? Enter its passcode</summary>
+          <div class="row" style="gap:6px;margin-top:8px"><input type="password" id="bDrivePass" autocomplete="off" placeholder="PDF passcode" style="flex:1">
+            <button class="btn small" id="bDriveSave">Save</button></div>
+          <div class="hint">For the newest PDF in the statements folder. Kept only until the statement is loaded; never shown again.</div>
+        </details>
       </div>
       <h2>Last lines in the statement</h2>
       ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
@@ -985,9 +992,16 @@
       ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
         <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
         <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.byName || u.by)}</div></td>
-          <td>${esc(u.from)} – ${esc(u.to)}</td><td class="c">${u.newRows}</td><td class="n">${rupees(u.credits)}</td></tr>`).join('')}</tbody>
+          <td>${u.pdf && !u.from ? '📄 PDF' : esc(u.from) + ' – ' + esc(u.to)}${u.pdf ? `<div class="sub">${esc(PDF_STATUS[u.pdfStatus] || u.pdfStatus)}</div>` : ''}</td>
+          <td class="c">${u.pdf && !u.from ? '' : u.newRows}</td><td class="n">${u.pdf && !u.from ? '' : rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
     $('#bRefresh').onclick = () => show('bank');
+    $('#bDriveSave').onclick = async () => {
+      const pass = $('#bDrivePass').value.trim();
+      if (!pass) return toast('Enter the passcode');
+      try { const r = await api('statementPasscode', { passcode: pass }); $('#bDrivePass').value = ''; toast('Saved 🔒 for ' + r.name); show('bank'); }
+      catch (err) { toast(err.message); }
+    };
     let file = null;
     const out = $('#bResult');
     const send = confirm => api('statementUpload', { file, confirm });
@@ -1004,6 +1018,28 @@
           fr.onerror = () => reject(new Error('The file could not be read.'));
           fr.readAsDataURL(f);
         });
+        if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+          // PDF: the server cannot open it (password protected) - passcode + upload in one step, checked by the daily job
+          out.innerHTML = `<div class="muted">📄 ${esc(f.name)} · PDF statement</div>
+            <label style="display:block;margin-top:8px">PDF passcode<div class="row" style="gap:6px">
+              <input type="password" id="bPass" autocomplete="off" placeholder="the passcode set when downloading" style="flex:1">
+              <button class="btn small secondary" id="bEye" type="button" title="Show / hide">👁</button></div></label>
+            <div class="hint">Saved only until the statement is loaded, then deleted. Nobody can see it in the app.</div>
+            <button class="btn" id="bSave" style="margin-top:8px">⬆️ Upload PDF statement</button>`;
+          $('#bEye').onclick = () => { const i = $('#bPass'); i.type = i.type === 'password' ? 'text' : 'password'; };
+          $('#bSave').onclick = async () => {
+            const passcode = $('#bPass').value.trim();
+            if (!passcode) return toast('Enter the PDF passcode');
+            $('#bSave').disabled = true; $('#bSave').textContent = 'Uploading…';
+            try {
+              const r = await api('statementUpload', { file, confirm: true, passcode });
+              toast(r.autoImport === false ? 'PDF uploaded ✅ It is checked and loaded at the next daily update' : 'PDF uploaded ✅ Importing – you get a popup when done');
+              show('bank');
+            } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
+                            $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload PDF statement'; }
+          };
+          return;
+        }
         const p = await send(false);
         const facts = `<div class="muted">${esc(p.from)} – ${esc(p.to)} · ${p.rows} transactions${p.account ? ' · a/c …' + esc(p.account) : ''}</div>`;
         if (p.problem) { out.innerHTML = facts + `<div class="err" style="margin-top:6px">${esc(p.problem)}</div>`; return; }
