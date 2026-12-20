@@ -376,7 +376,7 @@
       ${reqHtml}
       ${waitHtml}
       ${r.expenses.length ? `<div class="card ledger-card">
-        <div class="row ledger-title"><b>Expenses · last ${expDays} days</b><span class="muted">newest first</span></div>
+        <div class="row ledger-title"><b>Expenses · last ${expDays} days</b><span class="muted">newest first${r.monthLimit ? ` · 🗓️ max ${r.monthLimit} months` : ''}</span></div>
         <div class="ledger-wrap"><table class="ledger exp">
           <thead><tr><th class="d">Date</th><th>Description</th><th>Paid by</th><th class="n">Amount</th><th class="s" title="Transferred">✓</th></tr></thead>
           <tbody>${shownExp.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
