@@ -1525,18 +1525,35 @@
     });
   }
 
+  // the item a task is about, from its title ('Manjeera water tank cleaning' -> Water tank); '' = none
+  const ITEM_WORDS = [[/generator/i, /generator|diesel|\bdg\b/i], [/lift/i, /\blifts?\b|elevator/i], [/tank/i, /\btanks?\b/i], [/pump/i, /pumps?\b|motor|borewell/i],
+    [/cctv/i, /cctv|camera/i], [/gym/i, /\bgym\b|treadmill/i], [/garden/i, /garden|lawn|plants?\b/i], [/corridor/i, /corridor/i], [/common.*light/i, /common.*light|parking light/i]];
+  const guessItem = (assets, title) => {
+    const s = String(title || '').toLowerCase();
+    const hit = assets.find(a => a.name && s.includes(a.name.toLowerCase())) ||
+      assets.find(a => { const w = ITEM_WORDS.find(([name]) => name.test(a.name)); return w && w[1].test(s); });
+    return hit ? hit.id : '';
+  };
+  // fills 'Related to' while the title is typed, until the person chooses it
+  function suggestItem(assets, titleEl, sel, isNew) {
+    let touched = !isNew || !!sel.value;
+    sel.onchange = () => { touched = true; };
+    titleEl.addEventListener('input', () => { if (!touched) sel.value = guessItem(assets, titleEl.value); });
+  }
+
   function showTaskForm(r, t, report) {
     report = report || (t && t.reported && !r.canManage);
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
-      <label for="kA">Related to (optional)</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+      <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
       ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
       <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
+    suggestItem(r.assets, $('#kT'), $('#kA'), !t);
     $('#kBack').onclick = () => show('building');
     $('#kSave').onclick = async () => {
       const b = $('#kSave'); $('#kErr').textContent = '';
@@ -1594,12 +1611,13 @@
         <div id="pNbox"><label>In which week of the month</label><div class="filters" style="margin:0">${[1, 2, 3, 4].map(k => `<button type="button" class="chip" data-wk="${k}">${NTH[k]}</button>`).join('')}</div></div>
         <label for="pD2">Weekday</label><select id="pD2">${d.weekdays.map((w, i) => `<option value="${i + 1}" ${(x ? x.weekday : 7) === i + 1 ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>
         <label for="pS" id="pSl"></label><select id="pS"></select>
-        <label for="pA">Related to (optional)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+        <label for="pA">Related to (when done, it goes into this item’s log)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
         <label for="pW">Assign to (optional)</label><select id="pW"><option value="">Nobody yet</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
         <div class="err" id="pErr"></div>
         <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>`;
       box.scrollTop = 0;
+      suggestItem(r.assets, $('#pT'), $('#pA'), !x);
       const wks = new Set(x ? x.weeks : [1]);
       const evHint = () => { const n = Number($('#pE').value), u = $('#pU').value, l = [...wks].sort(), wd = d.weekdays[$('#pD2').value - 1];
         box.querySelectorAll('[data-wk]').forEach(b => b.classList.toggle('on', wks.has(Number(b.dataset.wk))));
@@ -1644,18 +1662,25 @@
   }
 
   function showTaskDone(r, t) {
-    const canLog = r.canManage && t.assetId;
+    const linked = r.assets.some(a => a.id === t.assetId), item = linked ? t.assetId : guessItem(r.assets, t.title);
+    const kind = ([['cleaning', /clean|wash|sweep/i], ['diesel', /diesel/i], ['battery', /batter/i], ['inspection', /inspect|check|test/i], ['service', /servic|\bamc\b|mainten|oil change/i]]
+      .find(k => k[1].test(t.title)) || ['repair'])[0];                    // = server bldLogKind
     view.innerHTML = `<h1>✅ Mark done</h1><div class="card"><b>${esc(t.title)}</b>
       <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. 50 L diesel bought, ₹4,600 - bill given to the treasurer"></textarea>
-      ${canLog ? `<label class="check"><input type="checkbox" id="dL" checked> Also add it to the building log of ${esc(t.asset)} as
-        <select id="dK" style="width:auto;display:inline-block"><option value="repair">🛠️ Repair</option><option value="service">🔧 Service</option><option value="note">📝 Note</option></select></label>` : ''}
+      <label for="dA">📓 Goes into the log of</label><select id="dA" ${linked ? 'disabled' : ''}>${linked ? '' : '<option value="">– no item</option>'}${r.assets.map(a =>
+        `<option value="${esc(a.id)}" ${a.id === item ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+      <div id="dKbox"><label for="dK">As</label><select id="dK">${[['service', '🔧 Service'], ['repair', '🛠️ Repair'], ['cleaning', '🧽 Cleaning'], ['inspection', '🔍 Inspection'], ['diesel', '⛽ Diesel'], ['battery', '🔋 Battery change'], ['note', '📝 Note']]
+        .map(([v, l]) => `<option value="${v}" ${v === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="err" id="dErr"></div>
       <div class="actions"><button class="btn" id="dSave">✅ Done</button><button class="btn secondary" id="dBack">Cancel</button></div></div>`;
+    const kbox = () => { $('#dKbox').hidden = !$('#dA').value; };
+    kbox(); $('#dA').onchange = kbox;
     $('#dBack').onclick = () => show('building');
     $('#dSave').onclick = async () => {
       const b = $('#dSave'); b.disabled = true;
-      try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, log: canLog && $('#dL').checked, logKind: canLog ? $('#dK').value : '' });
-        toast('Marked done ✅'); show('building');
+      const a = r.assets.find(o => o.id === $('#dA').value);
+      try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '' });
+        toast(a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅'); show('building');
       } catch (e) { $('#dErr').textContent = e.message; b.disabled = false; }
     };
   }
