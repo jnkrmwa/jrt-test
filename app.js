@@ -1565,7 +1565,7 @@
       try { d = await api('buildingTemplates', { tower: r.tower }); }
       catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn secondary" id="pX">Close</button>`; $('#pX').onclick = close; return; }
       box.innerHTML = `<div class="row"><h2 style="margin:0">📋 Task Templates · ${towerName(r.tower)}</h2><button class="linkbtn" id="pX" aria-label="Close" style="font-size:24px">✕</button></div>
-        <p class="hint">A template makes the task by itself, one week before the 1st Saturday of the month. The association, the committee and the person assigned get a popup.</p>
+        <p class="hint">A template makes the task by itself, one week before its date (always a Saturday). The association, the committee and the person assigned get a popup.</p>
         <button class="btn" id="pAdd">➕ New template</button>
         ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
           <div class="muted" style="font-size:13px">${[x.asset ? esc(x.asset) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
@@ -1583,24 +1583,35 @@
       });
     };
     const form = (d, x) => {
-      const months = d.months.map(o => [o.ym, o.label]);
-      if (x && !months.some(o => o[0] === x.start)) months.unshift([x.start, x.startLabel]);
       box.innerHTML = `<h2 style="margin:0">${x ? 'Edit template' : 'New template'} · ${towerName(r.tower)}</h2>
         <label for="pT">What needs to be done</label><input id="pT" maxlength="120" value="${esc(x ? x.title : '')}" placeholder="e.g. Manjeera water tank cleaning">
         <label for="pD">Details (optional)</label><textarea id="pD" maxlength="2000" placeholder="Steps, who to call, usual cost…">${esc(x ? x.details : '')}</textarea>
-        <label for="pE">How often</label><select id="pE">${Object.entries(d.every).map(([k, l]) => `<option value="${k}" ${x && x.every === Number(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
-        <label for="pS">First month (always the 1st Saturday)</label><select id="pS">${months.map(([v, l]) => `<option value="${v}" ${x && x.start === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label for="pE">🔁 Repeat every</label>
+        <div class="row" style="gap:8px"><input id="pE" type="number" inputmode="numeric" min="1" max="60" step="1" value="${x ? x.every : 1}" style="flex:1;min-width:0">
+          <select id="pU" aria-label="Weeks or months" style="flex:2;min-width:0"><option value="week">week(s)</option><option value="month" ${x && x.unit === 'week' ? '' : 'selected'}>month(s)</option></select></div>
+        <div class="hint" id="pEh"></div>
+        <label for="pS" id="pSl"></label><select id="pS"></select>
         <label for="pA">Related to (optional)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
         <label for="pW">Assign to (optional)</label><select id="pW"><option value="">Nobody yet</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
         <div class="err" id="pErr"></div>
         <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>`;
       box.scrollTop = 0;
+      const evHint = () => { const n = Number($('#pE').value), u = $('#pU').value;
+        $('#pEh').textContent = !(Number.isInteger(n) && n >= 1 && n <= 60) ? 'Enter a whole number from 1 to 60.'
+          : (n === 1 ? 'Every ' + u : 'Every ' + n + ' ' + u + 's') + (u === 'week' ? ', on Saturday' : ', on the 1st Saturday'); };
+      const starts = () => {                                  // months: the 1st Saturdays; weeks: the coming Saturdays
+        const u = $('#pU').value, list = (u === 'week' ? d.weeks : d.months).map(o => [o.ym, o.label]);
+        if (x && x.unit === u && !list.some(o => o[0] === x.start)) list.unshift([x.start, x.startLabel]);
+        $('#pSl').textContent = u === 'week' ? 'First date' : 'First month (always the 1st Saturday)';
+        $('#pS').innerHTML = list.map(([v, l]) => `<option value="${v}" ${x && x.unit === u && x.start === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+      };
+      starts(); evHint(); $('#pE').oninput = evHint; $('#pU').onchange = () => { starts(); evHint(); };
       $('#pBack').onclick = load;
       $('#pSave').onclick = async () => {
         const b = $('#pSave'); b.disabled = true; $('#pErr').textContent = '';
         try {
-          const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value),
+          const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value,
             start: Number($('#pS').value), assetId: $('#pA').value, assignTo: $('#pW').value, active: !($('#pP') && $('#pP').checked) });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
