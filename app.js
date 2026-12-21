@@ -229,9 +229,12 @@
     view.innerHTML = `
       <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
       ${me.name ? `<p class="muted" style="margin-top:-10px">Flat ${esc(me.loginId)}</p>` : ''}
+      ${(mt && mt.asks || []).map(t => `<div class="card mytask"><b>🤝 ${esc(t.from)} asks: can you do “${esc(t.title)}”?</b>
+        <div class="muted" style="font-size:14px">${t.dueDay ? '🎯 Target ' + esc(t.dueDay) : ''}</div>
+        <div class="actions" style="margin-top:8px"><button class="btn small ok" data-swyes="${esc(t.id)}">✅ Yes, I'll do it</button><button class="btn small secondary" data-swno="${esc(t.id)}">❌ Sorry, can't</button></div></div>`).join('')}
       ${(mt ? mt.tasks : []).map(t => `<div class="card mytask${t.late ? ' late' : ''}" data-mytask="${esc(t.id)}" role="button" tabindex="0"><div class="row"><div>
         <b>${t.turn ? '🔄 Your turn' : '📋 Your task'}: ${esc(t.title)}</b>
-        <div class="muted" style="font-size:14px">${t.dueDay ? (t.late ? '🚩 Late - target was ' : '🎯 Target ') + esc(t.dueDay) : 'No target date yet'}</div></div><span style="font-size:22px">›</span></div></div>`).join('')}
+        <div class="muted" style="font-size:14px">${t.dueDay ? (t.late ? '🚩 Late - target was ' : '🎯 Target ') + esc(t.dueDay) : 'No target date yet'}${t.waiting ? '<br>🤝 Waiting for an answer from ' + esc(t.waiting) : ''}</div></div><span style="font-size:22px">›</span></div></div>`).join('')}
       <div class="card"><div class="row"><div><div class="muted">This month's maintenance</div>
         <div style="margin-top:6px">${statusChip(pay.thisMonth)}</div></div>
         <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
@@ -249,6 +252,10 @@
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
     if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
+    [['swyes', 'swapYes', '🙏 Thank you! The task is yours.'], ['swno', 'swapNo', 'OK - they are told']].forEach(([k, op, msg]) =>
+      view.querySelectorAll('[data-' + k + ']').forEach(b => b.onclick = async () => { b.disabled = true;
+        try { await api('buildingTaskAction', { id: b.dataset[k], op }); toast(msg); } catch (e) { toast(e.message); }
+        show('home'); }));
     view.querySelectorAll('[data-mytask]').forEach(el => {
       el.onclick = () => { bldSec = 'tasks'; bldTF = 'active'; bldOpenTask = el.dataset.mytask; expTower = me.tower; show('building'); };
       el.onkeydown = e => { if (e.key === 'Enter') el.onclick(); };
@@ -1467,9 +1474,13 @@
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
+          ${t.swap ? `<div class="okbox">🤝 ${t.swap.forMe ? `<b>${who(t.swap.from)}</b> asks: can you take this task?` : `Waiting for an answer from <b>${who(t.swap.to)}</b>. Until then the task is yours.`}
+            <div class="actions" style="margin-top:8px">${t.swap.forMe ? `<button class="btn small" data-top="swapYes">✅ Yes, I'll do it</button><button class="btn small secondary" data-top="swapNo">❌ Sorry, can't</button>`
+              : `<button class="btn small secondary" data-top="swapCancel">✕ Take back the request</button>`}</div></div>` : ''}
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
             ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">🙋 I'll take this</button>` : ''}
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
+            ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.map(m => `<option value="${esc(m.login)}">${esc(m.label)}</option>`).join('')}</select>` : ''}
             ${t.canPass ? `<button class="btn small secondary" data-top="pass">➡️ I can't this time, pass it on</button>` : ''}
             ${t.canUnassign && !t.canPass ? `<button class="btn small secondary" data-top="unassign">${t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
             ${t.canAssign ? `<select data-tassign style="max-width:190px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
@@ -1520,6 +1531,9 @@
           b.disabled = true;
           try { const x = await api('buildingTaskAction', { id: t.id, op }); toast(x.to ? 'Passed on to ' + x.to : 'Everyone has passed - the committee will assign it'); show('building'); }
           catch (e) { toast(e.message); b.disabled = false; } })();
+        if (op === 'swapYes') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
+        if (op === 'swapNo') return act2({ id: t.id, op }, b, 'OK - they are told');
+        if (op === 'swapCancel') return act2({ id: t.id, op }, b, 'Request taken back');
         if (op === 'unassign') return confirm('Leave this task open for someone else?') && act2({ id: t.id, op }, b, 'The task is open again');
         if (op === 'cancel') { const n = prompt('Cancel this task? Reason (optional):'); if (n === null) return; return act2({ id: t.id, op, note: n }, b, 'Cancelled'); }
         if (op === 'reopen') return act2({ id: t.id, op }, b, 'Reopened');
@@ -1529,6 +1543,10 @@
       if (ds) ds.onclick = () => { const v = el.querySelector('[data-duein]').value;
         if (!v) return toast('Choose the target date.');
         act2({ id: t.id, op: 'due', due: v }, ds, 'Target date saved ✅'); };
+      const sw = el.querySelector('[data-tswap]');
+      if (sw) sw.onchange = () => { if (!sw.value) return;
+        if (!confirm('Ask ' + sw.selectedOptions[0].text + ' to take this task? They get a popup and a WhatsApp. It stays yours until they say yes.')) { sw.value = ''; return; }
+        act2({ id: t.id, op: 'swapAsk', login: sw.value }, sw, 'Asked ✅ - you get a popup with the answer'); };
       const sel = el.querySelector('[data-tassign]');
       if (sel) sel.onchange = () => sel.value && act2({ id: t.id, op: 'assign', login: sel.value }, sel, 'Assigned ✅ - they get a popup');
       el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
