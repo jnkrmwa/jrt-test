@@ -240,7 +240,7 @@
       ${payTable(pay.payments.slice(0, 12), '')}
       ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
       <h2>Latest notices</h2>
-      ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}
+      ${notices.length ? notices.slice(0, 3).map(n => noticeCard(n)).join('') : '<div class="card muted">No notices.</div>'}
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
@@ -1149,6 +1149,7 @@
   }
 
   function showNoticeForm(n) {
+    const back = tab === 'notices' ? 'notices' : 'admin';      // Association: Notices page; admins: also Admin > Notices
     view.dataset.tower = me.tower;
     const both = me.towers.length > 1;
     const opts = (both ? [['ALL', 'Both towers'], ['T1', 'Tower 1'], ['T2', 'Tower 2']] : [[me.tower, towerName(me.tower)]])
@@ -1172,7 +1173,7 @@
       ? 'MOCK: the WhatsApp copy goes only to the test group.'
       : ({ ALL: 'Goes to both tower groups.', T1: 'Goes to the Tower 1 group.', T2: 'Goes to the Tower 2 group.' }[$('#nTower').value]); };
     hint(); $('#nTower').onchange = hint;
-    $('#nBack').onclick = () => show('admin');
+    $('#nBack').onclick = () => show(back);
     const nCount = () => { const l = $('#nText').value.length;          // emojis count as 2 (same as the server check)
       $('#nCount').textContent = l.toLocaleString('en-IN') + ' / 4,000' + (l >= 4000 ? ' – limit reached, the rest was cut' : ''); };
     let linkTouched = !!(n && n.link);                       // suggest a Services link from the words (plumber, leak, AC ...)
@@ -1193,7 +1194,7 @@
       try {
         const r = await api('adminSaveNotice', data);
         toast((n ? 'Notice saved' : 'Notice posted') + (r.whatsapp ? ' + WhatsApp queued' : '') + ' ✅');
-        show('admin');
+        show(back);
       } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
   }
@@ -1239,13 +1240,28 @@
     openFromPopup(h);
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) openFromPopup(e.data.open); });
-  const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
-    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${n.link && linkLabel(n.link)
-      ? `<div class="actions"><button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button></div>` : ''}</div>`;
+  const noticeCard = (n, edit) => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
+    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${(n.link && linkLabel(n.link)) || (n.row && edit)
+      ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
+        ${n.row && edit ? `<button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button><button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button>` : ''}</div>` : ''}</div>`;
 
   async function renderNotices() {
     const list = await api('notices');
-    view.innerHTML = `<h1>Notices</h1>${list.length ? list.map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+    view.innerHTML = `<h1>Notices</h1>${me.canNotice ? '<button class="btn add-btn" id="nNew">➕ New notice</button>' : ''}
+      ${list.length ? list.map(n => noticeCard(n, true)).join('') : '<div class="card muted">No notices.</div>'}
+      <p class="hint">Notices are removed by themselves after 3 months.</p>`;
+    if (!me.canNotice) return;
+    const byRow = {};
+    list.forEach(n => { if (n.row) byRow[n.row] = Object.assign({}, n, { tower: String(n.tower).toUpperCase() }); });
+    $('#nNew').onclick = () => showNoticeForm(null);
+    view.querySelectorAll('[data-nedit]').forEach(b => b.onclick = () => showNoticeForm(byRow[b.dataset.nedit]));
+    view.querySelectorAll('[data-ndel]').forEach(b => b.onclick = async () => {
+      const n = byRow[b.dataset.ndel];
+      if (!confirm('Delete the notice "' + n.title + '"?')) return;
+      b.disabled = true;
+      try { await api('adminDeleteNotice', { row: n.row, oldTitle: n.title }); toast('Notice deleted'); show('notices'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
   }
 
   // ---------------------------------------------------------------- install as an app
@@ -1403,6 +1419,7 @@
   const bLine = (x, l) => x ? `<div class="muted" style="font-size:13px">${esc(l || x.label)} · ${esc(x.day)} <span style="opacity:.75">(${bAgo(x.ago)})</span></div>` : '';
 
   // ---- Building step 2: Tasks
+  const isoToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // today in India
   let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
   function bldTop(tower) {
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
@@ -1428,9 +1445,9 @@
     const who = w => w ? esc(w.label) : '';
     const card = t => {
       const open = bldOpenTask === t.id;
-      const badges = [t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
+      const badges = [t.overdue ? `<span class="chip redflag">🚩 Late by ${t.lateDays} day${t.lateDays === 1 ? '' : 's'}</span>` : '', t.regular ? '<span class="chip">🔁 Regular</span>' : '', t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
         `<span class="chip ${t.status === 'done' ? 'ok' : ''}">${esc(t.statusLabel)}</span>`].join(' ');
-      const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">⏰ Due ${esc(t.dueDay)} · overdue</b>` : `📅 Due ${esc(t.dueDay)}`) : '',
+      const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">📅 Target ${esc(t.dueDay)}</b>` : `📅 Target ${esc(t.dueDay)}`) : (act(t) ? '📅 No target date yet' : ''),
         t.assigned ? `👤 ${who(t.assigned)}` : (act(t) ? '👤 Nobody yet' : ''), t.comments.length ? `💬 ${t.comments.length}` : ''].filter(Boolean).join(' · ');
       let body = '';
       if (open) {
@@ -1443,11 +1460,13 @@
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
             ${t.canUnassign ? `<button class="btn small secondary" data-top="unassign">${t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
             ${t.canAssign ? `<select data-tassign style="max-width:190px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
+            ${t.canDue ? `<button class="btn small secondary" data-top="due">📅 ${t.due ? 'Change target date' : 'Set target date'}</button>` : ''}
             ${t.canEdit && act(t) ? `<button class="btn small secondary" data-top="edit">✏️ Edit</button>` : ''}
             ${t.canCancel ? `<button class="btn small secondary" data-top="cancel">⚪ Cancel task</button>` : ''}
             ${t.canReopen ? `<button class="btn small secondary" data-top="reopen">🔄 Reopen</button>` : ''}
             ${t.canDelete ? `<button class="btn small secondary" data-top="delete">🗑️</button>` : ''}
           </div>
+          <div data-duebox hidden class="row" style="gap:6px;margin:6px 0;justify-content:flex-start"><input type="date" data-duein aria-label="Target date" value="${esc(t.due)}" min="${isoToday()}" style="max-width:190px"><button class="btn small" data-duesave>Save date</button></div>
           <div class="tcomments">${t.comments.map(c => `<div class="tcomment"><b>${esc(c.by ? c.by.label : '')}</b> <span class="muted" style="font-size:12px">${esc(c.when)}</span>
             ${c.canDelete ? `<button class="linkbtn" data-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}<div style="white-space:pre-wrap">${esc(c.text)}</div></div>`).join('')}</div>
           ${r.canHelp ? `<div class="row" style="gap:6px;margin-top:6px"><input data-cnew maxlength="1000" placeholder="💬 Add a comment / update" style="flex:1"><button class="btn small" data-csend>Send</button></div>` : ''}
@@ -1459,14 +1478,16 @@
     };
     view.innerHTML = bldTop(tower) +
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
+      ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}</div>
       ${list.length ? `<div class="card list">${list.map(card).join('')}</div>` :
         `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.' }[bldTF]}</div>`}
-      <p class="hint">Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
+      <p class="hint">Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. 🚩 = the target date has passed. Finished tasks show for 90 days.</p>`;
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
+    if ($('#tTpl')) $('#tTpl').onclick = () => showTemplates(r);
     if ($('#tReport')) $('#tReport').onclick = () => showTaskForm(r, null, true);
     if (bldReportNow) { bldReportNow = false; if (r.canHelp) return showTaskForm(r, null, true); }
     const byId = {}; r.tasks.forEach(t => { byId[t.id] = t; });
@@ -1479,12 +1500,17 @@
         const op = b.dataset.top;
         if (op === 'edit') return showTaskForm(r, t);
         if (op === 'done') return showTaskDone(r, t);
+        if (op === 'due') { const x = el.querySelector('[data-duebox]'); x.hidden = !x.hidden; return; }
         if (op === 'volunteer') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
         if (op === 'unassign') return confirm('Leave this task open for someone else?') && act2({ id: t.id, op }, b, 'The task is open again');
         if (op === 'cancel') { const n = prompt('Cancel this task? Reason (optional):'); if (n === null) return; return act2({ id: t.id, op, note: n }, b, 'Cancelled'); }
         if (op === 'reopen') return act2({ id: t.id, op }, b, 'Reopened');
         if (op === 'delete') return confirm('Delete this task for good?') && act2({ id: t.id, op }, b, 'Deleted');
       });
+      const ds = el.querySelector('[data-duesave]');
+      if (ds) ds.onclick = () => { const v = el.querySelector('[data-duein]').value;
+        if (!v) return toast('Choose the target date.');
+        act2({ id: t.id, op: 'due', due: v }, ds, 'Target date saved ✅'); };
       const sel = el.querySelector('[data-tassign]');
       if (sel) sel.onchange = () => sel.value && act2({ id: t.id, op: 'assign', login: sel.value }, sel, 'Assigned ✅ - they get a popup');
       el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
@@ -1505,7 +1531,7 @@
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       <label for="kA">Related to (optional)</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
-      ${report ? '' : `<label for="kDue">Due date (optional)</label><input id="kDue" type="date" value="${esc(t ? t.due : '')}">`}
+      ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
       ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
@@ -1513,7 +1539,9 @@
       <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
     $('#kBack').onclick = () => show('building');
     $('#kSave').onclick = async () => {
-      const b = $('#kSave'); b.disabled = true; $('#kErr').textContent = '';
+      const b = $('#kSave'); $('#kErr').textContent = '';
+      if ($('#kDue') && r.canManage && !$('#kDue').value) { $('#kErr').textContent = 'Choose the target date.'; return; }
+      b.disabled = true;
       try {
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
@@ -1521,6 +1549,65 @@
         bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
       } catch (e) { $('#kErr').textContent = e.message; b.disabled = false; }
     };
+  }
+
+  // 📋 Task Templates (popup; Association of the tower + admins): regular tasks on the 1st Saturday, made a week before
+  async function showTemplates(r) {
+    const m = document.createElement('div');
+    m.className = 'modal'; m.id = 'tplModal';
+    m.innerHTML = '<div class="sheet" role="dialog" aria-label="Task Templates"><div class="card muted">Loading…</div></div>';
+    document.body.appendChild(m);
+    const box = m.firstChild;
+    let made = false;
+    const close = () => { m.remove(); if (made) show('building'); };
+    const load = async () => {
+      let d;
+      try { d = await api('buildingTemplates', { tower: r.tower }); }
+      catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn secondary" id="pX">Close</button>`; $('#pX').onclick = close; return; }
+      box.innerHTML = `<div class="row"><h2 style="margin:0">📋 Task Templates · ${towerName(r.tower)}</h2><button class="linkbtn" id="pX" aria-label="Close" style="font-size:24px">✕</button></div>
+        <p class="hint">A template makes the task by itself, one week before the 1st Saturday of the month. The association, the committee and the person assigned get a popup.</p>
+        <button class="btn" id="pAdd">➕ New template</button>
+        ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
+          <div class="muted" style="font-size:13px">${[x.asset ? esc(x.asset) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
+          ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
+          <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
+          || '<div class="muted" style="margin-top:12px">No templates yet. Example: “Manjeera water tank cleaning”, every month.</div>'}`;
+      $('#pX').onclick = close;
+      $('#pAdd').onclick = () => form(d, null);
+      box.querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => form(d, d.templates.find(x => x.id === b.dataset.pedit)));
+      box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
+        const x = d.templates.find(y => y.id === b.dataset.pdel);
+        if (!confirm('Delete the template "' + x.title + '"? Tasks already made stay.')) return;
+        b.disabled = true;
+        try { await api('buildingTemplateDelete', { tower: r.tower, id: x.id }); toast('Template deleted'); load(); } catch (e) { toast(e.message); b.disabled = false; }
+      });
+    };
+    const form = (d, x) => {
+      const months = d.months.map(o => [o.ym, o.label]);
+      if (x && !months.some(o => o[0] === x.start)) months.unshift([x.start, x.startLabel]);
+      box.innerHTML = `<h2 style="margin:0">${x ? 'Edit template' : 'New template'} · ${towerName(r.tower)}</h2>
+        <label for="pT">What needs to be done</label><input id="pT" maxlength="120" value="${esc(x ? x.title : '')}" placeholder="e.g. Manjeera water tank cleaning">
+        <label for="pD">Details (optional)</label><textarea id="pD" maxlength="2000" placeholder="Steps, who to call, usual cost…">${esc(x ? x.details : '')}</textarea>
+        <label for="pE">How often</label><select id="pE">${Object.entries(d.every).map(([k, l]) => `<option value="${k}" ${x && x.every === Number(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label for="pS">First month (always the 1st Saturday)</label><select id="pS">${months.map(([v, l]) => `<option value="${v}" ${x && x.start === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label for="pA">Related to (optional)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+        <label for="pW">Assign to (optional)</label><select id="pW"><option value="">Nobody yet</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
+        ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
+        <div class="err" id="pErr"></div>
+        <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>`;
+      box.scrollTop = 0;
+      $('#pBack').onclick = load;
+      $('#pSave').onclick = async () => {
+        const b = $('#pSave'); b.disabled = true; $('#pErr').textContent = '';
+        try {
+          const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value),
+            start: Number($('#pS').value), assetId: $('#pA').value, assignTo: $('#pW').value, active: !($('#pP') && $('#pP').checked) });
+          if (res.created) made = true;
+          toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
+        } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
+      };
+    };
+    load();
   }
 
   function showTaskDone(r, t) {
@@ -2263,7 +2350,7 @@
     const formBusy = () => {
       const a = document.activeElement;
       if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
-      if (document.querySelector('#askPie, .gspin')) return true;                 // guard waiting / a button still working
+      if (document.querySelector('#askPie, .gspin, #tplModal')) return true;                 // guard waiting / a button still working
       return [...document.querySelectorAll('#view input, #view textarea, #view select')].some(el =>
         el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
           : /^(checkbox|radio)$/.test(el.type) ? el.checked !== el.defaultChecked : el.value !== el.defaultValue);
