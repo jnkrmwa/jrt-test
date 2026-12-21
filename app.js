@@ -1686,8 +1686,8 @@
             ${rnd ? '' : `<button type="button" class="linkbtn" data-tup="${i}" ${i ? '' : 'disabled'} aria-label="Move up">⬆️</button>`}<button type="button" class="linkbtn" data-tdel="${i}" aria-label="Remove">✕</button></div>`).join('')}
           ${rest.length ? `<select id="pTadd" aria-label="Add a member" style="margin-top:8px"><option value="">➕ Add a member…</option>${rest.map(o => `<option value="${esc(o.login)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
           ${team.length ? `<button type="button" class="btn small secondary" id="pTall" style="margin-top:8px">➕ Add all Association and committee members (${team.length})</button>` : ''}
-          <div class="hint">${rnd ? 'The app picks one member by chance when the task is made and sends them a popup. Nobody is picked again until everyone has had a turn. Someone who cannot do it passes it on, and the app picks another.'
-            : 'Each new task goes to the next member. Someone who cannot do it passes it on and gets the turn after that.'}</div>`;
+          <div class="hint">${rnd ? 'The app picks one member by chance when the task is made and tells them by popup and WhatsApp. Nobody is picked again until everyone has had a turn. Someone who cannot do it passes it on, and the app picks another.'
+            : 'Each new task goes to the next member, who gets a popup and a WhatsApp. Someone who cannot do it passes it on and gets the turn after that.'}</div>`;
         $('#pTurn').querySelectorAll('[data-tup]').forEach(b => b.onclick = () => { const i = Number(b.dataset.tup); [turns[i - 1], turns[i]] = [turns[i], turns[i - 1]]; drawAssign(); });
         $('#pTurn').querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { turns.splice(Number(b.dataset.tdel), 1); drawAssign(); });
         if ($('#pTadd')) $('#pTadd').onchange = e => { if (e.target.value) { turns.push(e.target.value); drawAssign(); } };
