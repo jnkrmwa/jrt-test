@@ -1516,7 +1516,7 @@
         if (op === 'done') return showTaskDone(r, t);
         if (op === 'due') { const x = el.querySelector('[data-duebox]'); x.hidden = !x.hidden; return; }
         if (op === 'volunteer') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
-        if (op === 'pass') return confirm('Pass this task to the next member? You get the turn after that.') && (async () => {
+        if (op === 'pass') return confirm('Pass this task on to another member? Your turn comes again soon.') && (async () => {
           b.disabled = true;
           try { const x = await api('buildingTaskAction', { id: t.id, op }); toast(x.to ? 'Passed on to ' + x.to : 'Everyone has passed - the committee will assign it'); show('building'); }
           catch (e) { toast(e.message); b.disabled = false; } })();
@@ -1611,7 +1611,7 @@
         ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
           <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.asset ? esc(x.asset) : '', x.contact ? '📞 ' + esc(x.contact.name) : '', (x.turns || []).length ? '' : x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
           ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
-          ${(x.turns || []).length ? `<div class="turnline">🔄 <b>Take turns:</b> ${x.turns.map(o => esc(o.label) + (o.date ? ` <span class="muted">(${esc(o.date.slice(0, 6))})</span>` : '')).join(' → ')}</div>` : ''}
+          ${x.random ? `<div class="turnline">🎲 <b>Random pick:</b> ${x.turns.map(o => (o.had ? '✔️ ' : '') + esc(o.label)).join(', ')}${x.turns.some(o => o.had) ? ' <span class="muted">(✔️ = had a turn in this round)</span>' : ''}</div>` : (x.turns || []).length ? `<div class="turnline">🔄 <b>Take turns:</b> ${x.turns.map(o => esc(o.label) + (o.date ? ` <span class="muted">(${esc(o.date.slice(0, 6))})</span>` : '')).join(' → ')}</div>` : ''}
           <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
           || '<div class="muted" style="margin-top:12px">No templates yet. Example: “Manjeera water tank cleaning”, every month.</div>'}`;
       $('#pX').onclick = close;
@@ -1637,7 +1637,7 @@
         <label for="pS" id="pSl"></label><select id="pS"></select>
         <label for="pA">Related to (when done, it goes into this item’s log)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
         ${contactSelect('pC', d.contacts, x && x.contact)}
-        <label>Assign to</label><div class="filters" id="pMode" style="margin:0">${[['none', 'Nobody yet'], ['one', '👤 One person'], ['turns', '🔄 Take turns']].map(([k, l]) => `<button type="button" class="chip" data-am="${k}">${l}</button>`).join('')}</div>
+        <label>Assign to</label><div class="filters" id="pMode" style="margin:0">${[['none', 'Nobody yet'], ['one', '👤 One person'], ['turns', '🔄 Take turns'], ['random', '🎲 Random pick']].map(([k, l]) => `<button type="button" class="chip" data-am="${k}">${l}</button>`).join('')}</div>
         <div id="pTurn" hidden></div>
         <select id="pW" aria-label="Person" style="margin-top:8px"><option value="">Choose…</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
@@ -1675,17 +1675,19 @@
         if (wks.has(k)) { if (wks.size === 1) return toast('Choose at least one week.'); wks.delete(k); } else wks.add(k);
         starts(); evHint(); });
       // nobody / one person / take turns (the members in order; the first one gets the next task, then goes last)
-      let mode = x && (x.turns || []).length ? 'turns' : x && x.assignTo ? 'one' : 'none', turns = x ? (x.turns || []).map(o => o.login) : [];
+      let mode = x && (x.turns || []).length ? (x.random ? 'random' : 'turns') : x && x.assignTo ? 'one' : 'none', turns = x ? (x.turns || []).map(o => o.login) : [];
       const nameOf = l => (r.members.find(o => o.login === l) || { label: l }).label;
       const drawAssign = () => {
         box.querySelectorAll('[data-am]').forEach(b => b.classList.toggle('on', b.dataset.am === mode));
-        $('#pW').hidden = mode !== 'one'; $('#pTurn').hidden = mode !== 'turns';
+        $('#pW').hidden = mode !== 'one'; $('#pTurn').hidden = mode !== 'turns' && mode !== 'random';
         const rest = r.members.filter(o => !turns.includes(o.login)), team = (d.team || []).filter(l => !turns.includes(l));
-        $('#pTurn').innerHTML = `${turns.map((l, i) => `<div class="turnrow"><span class="turnno">${i + 1}</span><span style="flex:1">${esc(nameOf(l))}${i ? '' : ' <span class="chip ok">next</span>'}</span>
-            <button type="button" class="linkbtn" data-tup="${i}" ${i ? '' : 'disabled'} aria-label="Move up">⬆️</button><button type="button" class="linkbtn" data-tdel="${i}" aria-label="Remove">✕</button></div>`).join('')}
+        const rnd = mode === 'random';
+        $('#pTurn').innerHTML = `${turns.map((l, i) => `<div class="turnrow"><span class="turnno">${rnd ? '🎲' : i + 1}</span><span style="flex:1">${esc(nameOf(l))}${i || rnd ? '' : ' <span class="chip ok">next</span>'}</span>
+            ${rnd ? '' : `<button type="button" class="linkbtn" data-tup="${i}" ${i ? '' : 'disabled'} aria-label="Move up">⬆️</button>`}<button type="button" class="linkbtn" data-tdel="${i}" aria-label="Remove">✕</button></div>`).join('')}
           ${rest.length ? `<select id="pTadd" aria-label="Add a member" style="margin-top:8px"><option value="">➕ Add a member…</option>${rest.map(o => `<option value="${esc(o.login)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
           ${team.length ? `<button type="button" class="btn small secondary" id="pTall" style="margin-top:8px">➕ Add all Association and committee members (${team.length})</button>` : ''}
-          <div class="hint">Each new task goes to the next member. Someone who cannot do it passes it on and gets the turn after that.</div>`;
+          <div class="hint">${rnd ? 'The app picks one member by chance when the task is made and sends them a popup. Nobody is picked again until everyone has had a turn. Someone who cannot do it passes it on, and the app picks another.'
+            : 'Each new task goes to the next member. Someone who cannot do it passes it on and gets the turn after that.'}</div>`;
         $('#pTurn').querySelectorAll('[data-tup]').forEach(b => b.onclick = () => { const i = Number(b.dataset.tup); [turns[i - 1], turns[i]] = [turns[i], turns[i - 1]]; drawAssign(); });
         $('#pTurn').querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { turns.splice(Number(b.dataset.tdel), 1); drawAssign(); });
         if ($('#pTadd')) $('#pTadd').onchange = e => { if (e.target.value) { turns.push(e.target.value); drawAssign(); } };
@@ -1697,11 +1699,11 @@
       $('#pSave').onclick = async () => {
         const b = $('#pSave'); $('#pErr').textContent = '';
         if (mode === 'one' && !$('#pW').value) { $('#pErr').textContent = 'Choose the person.'; return; }
-        if (mode === 'turns' && turns.length < 2) { $('#pErr').textContent = 'Choose at least two members to take turns.'; return; }
+        if ((mode === 'turns' || mode === 'random') && turns.length < 2) { $('#pErr').textContent = 'Choose at least two members.'; return; }
         b.disabled = true;
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' ? turns : [], active: !($('#pP') && $('#pP').checked) });
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', active: !($('#pP') && $('#pP').checked) });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
