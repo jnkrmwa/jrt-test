@@ -1453,6 +1453,8 @@
       if (open) {
         body = `<div class="tbody">
           ${t.details ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(t.details)}</div>` : ''}
+          ${t.contact ? `<div class="row" style="gap:6px;margin:6px 0;justify-content:flex-start;flex-wrap:wrap"><a class="btn small" href="tel:${esc(t.contact.phone)}">📞 Call ${esc(t.contact.name)}</a>
+            <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
@@ -1541,12 +1543,17 @@
     titleEl.addEventListener('input', () => { if (!touched) sel.value = guessItem(assets, titleEl.value); });
   }
 
+  // 'Who to call': the contacts of Building > Services (same people for both towers)
+  const contactSelect = (id, list, cur) => `<label for="${id}">📞 Who to call (from Services)</label><select id="${id}"><option value="">–</option>${(list || []).map(s =>
+    `<option value="${esc(s.id)}" ${cur && cur.id === s.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.type)}</option>`).join('')}</select>`;
+
   function showTaskForm(r, t, report) {
     report = report || (t && t.reported && !r.canManage);
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+      ${r.canManage && !report ? contactSelect('kC', r.contacts, t && t.contact) : ''}
       ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
       ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
@@ -1560,7 +1567,7 @@
       if ($('#kDue') && r.canManage && !$('#kDue').value) { $('#kErr').textContent = 'Choose the target date.'; return; }
       b.disabled = true;
       try {
-        const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value,
+        const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value, contactId: $('#kC') ? $('#kC').value : undefined,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
           help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report });
         bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
@@ -1586,7 +1593,7 @@
         <p class="hint">A template makes the task by itself, on the Saturday at least one week before its date. The association, the committee and the person assigned get a popup.</p>
         <button class="btn" id="pAdd">➕ New template</button>
         ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
-          <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.asset ? esc(x.asset) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
+          <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.asset ? esc(x.asset) : '', x.contact ? '📞 ' + esc(x.contact.name) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
           ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
           <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
           || '<div class="muted" style="margin-top:12px">No templates yet. Example: “Manjeera water tank cleaning”, every month.</div>'}`;
@@ -1612,6 +1619,7 @@
         <label for="pD2">Weekday</label><select id="pD2">${d.weekdays.map((w, i) => `<option value="${i + 1}" ${(x ? x.weekday : 7) === i + 1 ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>
         <label for="pS" id="pSl"></label><select id="pS"></select>
         <label for="pA">Related to (when done, it goes into this item’s log)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+        ${contactSelect('pC', d.contacts, x && x.contact)}
         <label for="pW">Assign to (optional)</label><select id="pW"><option value="">Nobody yet</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
         <div class="err" id="pErr"></div>
@@ -1652,7 +1660,7 @@
         const b = $('#pSave'); b.disabled = true; $('#pErr').textContent = '';
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, assignTo: $('#pW').value, active: !($('#pP') && $('#pP').checked) });
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: $('#pW').value, active: !($('#pP') && $('#pP').checked) });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
