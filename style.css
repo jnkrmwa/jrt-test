@@ -239,3 +239,9 @@ table.ledger.stmt { font-size: 12px; }
 table.ledger.stmt th, table.ledger.stmt td { padding: 6px 4px; }
 table.ledger.stmt td.desc { overflow-wrap: anywhere; word-break: break-word; min-width: 80px; }
 table.ledger.stmt .d { width: auto; }
+/* my tasks on Home, take turns in a template */
+.mytask { border-left: 5px solid var(--navy); cursor: pointer; } .mytask.late { border-left-color: var(--bad); }
+.turnrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #e5e7eb; }
+.turnno { width: 26px; height: 26px; border-radius: 50%; background: var(--navy); color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 700; flex: none; }
+.turnrow button:disabled { opacity: .25; }
+.turnline { font-size: 14px; margin-top: 2px; }
