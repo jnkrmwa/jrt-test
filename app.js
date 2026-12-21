@@ -1449,6 +1449,8 @@
     view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; show('building'); });
   }
 
+  // random-pick task: marks who had a turn in this round (still selectable)
+  const hadTurn = (t, m) => (t && (t.had || []).includes(m.login) ? ' ✔ had a turn' : '');
   async function renderBuildingTasks(tower) {
     const r = await api('buildingTasks', { tower });
     const act = t => t.status === 'open' || t.status === 'doing';
@@ -1480,10 +1482,10 @@
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
             ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">🙋 I'll take this</button>` : ''}
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
-            ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.map(m => `<option value="${esc(m.login)}">${esc(m.label)}</option>`).join('')}</select>` : ''}
+            ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.map(m => `<option value="${esc(m.login)}">${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canPass ? `<button class="btn small secondary" data-top="pass">➡️ I can't this time, pass it on</button>` : ''}
             ${t.canUnassign && !t.canPass ? `<button class="btn small secondary" data-top="unassign">${t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
-            ${t.canAssign ? `<select data-tassign style="max-width:190px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
+            ${t.canAssign ? `<select data-tassign style="max-width:290px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canDue ? `<button class="btn small secondary" data-top="due">📅 ${t.due ? 'Change target date' : 'Set target date'}</button>` : ''}
             ${t.canEdit && act(t) ? `<button class="btn small secondary" data-top="edit">✏️ Edit</button>` : ''}
             ${t.canCancel ? `<button class="btn small secondary" data-top="cancel">⚪ Cancel task</button>` : ''}
@@ -1589,7 +1591,7 @@
       <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${r.canManage && !report ? contactSelect('kC', r.contacts, t && t.contact) : ''}
       ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
-      ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>` : ''}
+      ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
