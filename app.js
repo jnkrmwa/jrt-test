@@ -1551,7 +1551,8 @@
     };
   }
 
-  // 📋 Task Templates (popup; Association of the tower + admins): regular tasks on the 1st Saturday, made a week before
+  // 📋 Task Templates (popup; Association of the tower + admins): regular tasks, made a week before
+  const NTH = ['', '1st', '2nd', '3rd', '4th'];
   async function showTemplates(r) {
     const m = document.createElement('div');
     m.className = 'modal'; m.id = 'tplModal';
@@ -1565,10 +1566,10 @@
       try { d = await api('buildingTemplates', { tower: r.tower }); }
       catch (e) { box.innerHTML = `<div class="err">${esc(e.message)}</div><button class="btn secondary" id="pX">Close</button>`; $('#pX').onclick = close; return; }
       box.innerHTML = `<div class="row"><h2 style="margin:0">📋 Task Templates · ${towerName(r.tower)}</h2><button class="linkbtn" id="pX" aria-label="Close" style="font-size:24px">✕</button></div>
-        <p class="hint">A template makes the task by itself, one week before its date (always a Saturday). The association, the committee and the person assigned get a popup.</p>
+        <p class="hint">A template makes the task by itself, on the Saturday at least one week before its date. The association, the committee and the person assigned get a popup.</p>
         <button class="btn" id="pAdd">➕ New template</button>
         ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
-          <div class="muted" style="font-size:13px">${[x.asset ? esc(x.asset) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
+          <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.asset ? esc(x.asset) : '', x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
           ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
           <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
           || '<div class="muted" style="margin-top:12px">No templates yet. Example: “Manjeera water tank cleaning”, every month.</div>'}`;
@@ -1590,6 +1591,8 @@
         <div class="row" style="gap:8px"><input id="pE" type="number" inputmode="numeric" min="1" max="60" step="1" value="${x ? x.every : 1}" style="flex:1;min-width:0">
           <select id="pU" aria-label="Weeks or months" style="flex:2;min-width:0"><option value="week">week(s)</option><option value="month" ${x && x.unit === 'week' ? '' : 'selected'}>month(s)</option></select></div>
         <div class="hint" id="pEh"></div>
+        <div id="pNbox"><label>In which week of the month</label><div class="filters" style="margin:0">${[1, 2, 3, 4].map(k => `<button type="button" class="chip" data-wk="${k}">${NTH[k]}</button>`).join('')}</div></div>
+        <label for="pD2">Weekday</label><select id="pD2">${d.weekdays.map((w, i) => `<option value="${i + 1}" ${(x ? x.weekday : 7) === i + 1 ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>
         <label for="pS" id="pSl"></label><select id="pS"></select>
         <label for="pA">Related to (optional)</label><select id="pA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${x && x.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
         <label for="pW">Assign to (optional)</label><select id="pW"><option value="">Nobody yet</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
@@ -1597,21 +1600,40 @@
         <div class="err" id="pErr"></div>
         <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>`;
       box.scrollTop = 0;
-      const evHint = () => { const n = Number($('#pE').value), u = $('#pU').value;
+      const wks = new Set(x ? x.weeks : [1]);
+      const evHint = () => { const n = Number($('#pE').value), u = $('#pU').value, l = [...wks].sort(), wd = d.weekdays[$('#pD2').value - 1];
+        box.querySelectorAll('[data-wk]').forEach(b => b.classList.toggle('on', wks.has(Number(b.dataset.wk))));
         $('#pEh').textContent = !(Number.isInteger(n) && n >= 1 && n <= 60) ? 'Enter a whole number from 1 to 60.'
-          : (n === 1 ? 'Every ' + u : 'Every ' + n + ' ' + u + 's') + (u === 'week' ? ', on Saturday' : ', on the 1st Saturday'); };
-      const starts = () => {                                  // months: the 1st Saturdays; weeks: the coming Saturdays
-        const u = $('#pU').value, list = (u === 'week' ? d.weeks : d.months).map(o => [o.ym, o.label]);
-        if (x && x.unit === u && !list.some(o => o[0] === x.start)) list.unshift([x.start, x.startLabel]);
-        $('#pSl').textContent = u === 'week' ? 'First date' : 'First month (always the 1st Saturday)';
-        $('#pS').innerHTML = list.map(([v, l]) => `<option value="${v}" ${x && x.unit === u && x.start === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+          : (n === 1 ? 'Every ' + u : 'Every ' + n + ' ' + u + 's') + ', on ' + (u === 'week' ? wd : 'the ' + l.map(k => NTH[k]).join(', ') + ' ' + wd)
+            + (u === 'month' && l.length > 1 ? ` - ${l.length} tasks: “part 1 of ${l.length}”, “part 2 of ${l.length}”…` : ''); };
+      const starts = () => {                                  // months: with the date(s) in it; weeks: the coming dates of that weekday
+        const u = $('#pU').value, wd = $('#pD2').value - 1, keep = Number($('#pS').value) || (x && x.unit === u ? x.start : 0), t0 = new Date(d.today + 'T00:00:00Z');
+        const f = (dt, o) => dt.toLocaleDateString('en-GB', Object.assign({ timeZone: 'UTC' }, o)), list = [];
+        const y = t0.getUTCFullYear(), m0 = t0.getUTCMonth();
+        for (let i = 0; i < 13; i++) {
+          if (u === 'week') { const q = new Date(Date.UTC(y, m0, t0.getUTCDate() + (wd - t0.getUTCDay() + 7) % 7 + 7 * i));
+            list.push([Number(q.toISOString().slice(0, 10).replace(/-/g, '')), f(q, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })]); continue; }
+          const m1 = new Date(Date.UTC(y, m0 + i, 1)), ds = [...wks].sort().map(k => new Date(Date.UTC(y, m0 + i, 1 + (wd - m1.getUTCDay() + 7) % 7 + 7 * (k - 1))));
+          if (ds[0] >= t0) list.push([m1.getUTCFullYear() * 100 + m1.getUTCMonth() + 1, f(m1, { month: 'long', year: 'numeric' }) + ' (' + f(ds[0], { weekday: 'short' }) + ' ' + ds.map(q => f(q, { day: 'numeric', month: 'short' })).join(', ') + ')']);
+        }
+        if (x && x.unit === u && keep === x.start && !list.some(o => o[0] === keep) && (u === 'month' || wd === x.weekday - 1)) {      // an old template: its first date has passed
+          const s = String(keep), q = new Date(Date.UTC(+s.slice(0, 4), s.slice(4, 6) - 1, +s.slice(6) || 1));
+          list.unshift([keep, f(q, u === 'week' ? { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } : { month: 'long', year: 'numeric' })]);
+        }
+        $('#pNbox').hidden = u === 'week';
+        $('#pSl').textContent = u === 'week' ? 'First date' : 'First month';
+        $('#pS').innerHTML = list.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+        if (list.some(o => o[0] === keep)) $('#pS').value = keep;       // changing the week / weekday keeps the chosen month
       };
-      starts(); evHint(); $('#pE').oninput = evHint; $('#pU').onchange = () => { starts(); evHint(); };
+      starts(); evHint(); $('#pE').oninput = evHint; $('#pU').onchange = $('#pD2').onchange = () => { starts(); evHint(); };
+      box.querySelectorAll('[data-wk]').forEach(b => b.onclick = () => { const k = Number(b.dataset.wk);
+        if (wks.has(k)) { if (wks.size === 1) return toast('Choose at least one week.'); wks.delete(k); } else wks.add(k);
+        starts(); evHint(); });
       $('#pBack').onclick = load;
       $('#pSave').onclick = async () => {
         const b = $('#pSave'); b.disabled = true; $('#pErr').textContent = '';
         try {
-          const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value,
+          const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
             start: Number($('#pS').value), assetId: $('#pA').value, assignTo: $('#pW').value, active: !($('#pP') && $('#pP').checked) });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
