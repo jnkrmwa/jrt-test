@@ -1203,7 +1203,7 @@
   const SVC_TYPES = { plumber: '🚰 Plumber', electrician: '💡 Electrician', carpenter: '🪚 Carpenter', painter: '🎨 Painter',
     ac: '❄️ AC / fridge repair', ro: '💧 RO / water purifier', appliance: '🔌 Appliance repair', pest: '🐜 Pest control',
     cleaning: '🧹 Cleaning', mason: '🧱 Mason / tiles', gas: '🔥 Gas stove / cylinder', internet: '📶 Internet / cable TV',
-    generator: '⚡ Generator', lift: '🛗 Lift', cctv: '📹 CCTV', security: '👮 Security', other: '🛠️ Other' };    // = server BLD_SVC_CATS
+    generator: '⚡ Generator', lift: '🛗 Lift', cctv: '📹 CCTV', security: '👮 Security', gym: '🏋️ Gym', other: '🛠️ Other' };    // = server BLD_SVC_CATS
   const SVC_WORDS = { plumber: /plumb|leak|tap |blockage|drain/i, electrician: /electric|wiring|switch|fan repair/i, carpenter: /carpent|furniture/i,
     painter: /paint/i, ac: /\bac\b|a\.c\.|fridge|refrigerator/i, ro: /\bro\b|purifier/i, pest: /pest|termite|cockroach/i,
     cleaning: /clean/i, mason: /mason|tile/i, gas: /gas stove|cylinder/i, internet: /internet|wifi|wi-fi|cable tv/i };
