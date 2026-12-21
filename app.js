@@ -1200,10 +1200,12 @@
   }
 
   // app links (popups, WhatsApp, notice buttons): tab, or building[-log|-tasks|-services[-<service type>]]
-  const SVC_TYPES = { plumber: '🚰 Plumber', electrician: '💡 Electrician', carpenter: '🪚 Carpenter', painter: '🎨 Painter',
-    ac: '❄️ AC / fridge repair', ro: '💧 RO / water purifier', appliance: '🔌 Appliance repair', pest: '🐜 Pest control',
-    cleaning: '🧹 Cleaning', mason: '🧱 Mason / tiles', gas: '🔥 Gas stove / cylinder', internet: '📶 Internet / cable TV',
-    generator: '⚡ Generator', lift: '🛗 Lift', cctv: '📹 CCTV', security: '👮 Security', gym: '🏋️ Gym', other: '🛠️ Other' };    // = server BLD_SVC_CATS
+  const SVC_TYPES = {
+    ac: '❄️ AC / fridge repair', appliance: '🔌 Appliance repair', carpenter: '🪚 Carpenter', cctv: '📹 CCTV', cleaning: '🧹 Cleaning',
+    electrician: '💡 Electrician', gas: '🔥 Gas stove / cylinder', generator: '⚡ Generator', gym: '🏋️ Gym', internet: '📶 Internet / cable TV',
+    lift: '🛗 Lift', mason: '🧱 Mason / tiles', painter: '🎨 Painter', pest: '🐜 Pest control', plumber: '🚰 Plumber',
+    ro: '💧 RO / water purifier', security: '👮 Security', other: '🛠️ Other',
+  };    // = server BLD_SVC_CATS
   const SVC_WORDS = { plumber: /plumb|leak|tap |blockage|drain/i, electrician: /electric|wiring|switch|fan repair/i, carpenter: /carpent|furniture/i,
     painter: /paint/i, ac: /\bac\b|a\.c\.|fridge|refrigerator/i, ro: /\bro\b|purifier/i, pest: /pest|termite|cockroach/i,
     cleaning: /clean/i, mason: /mason|tile/i, gas: /gas stove|cylinder/i, internet: /internet|wifi|wi-fi|cable tv/i };
