@@ -550,7 +550,7 @@
         <label for="xNote">Note (optional)</label>
         <textarea id="xNote" maxlength="200">${esc(x ? x.note : (pre.note || ''))}</textarea>
         ${pre.taskId ? `<div class="okbox" style="margin-top:12px">📋 For the task: <b>${esc(pre.taskTitle)}</b></div>` : ''}
-        ${(pre.photos || []).length ? `<label for="xFrom">🧾 Receipt</label><select id="xFrom">${pre.photos.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}<option value="">Another file, or no receipt</option></select><div id="xFromPrev"></div>` : ''}
+        ${(pre.photos || []).length ? `<label for="xFrom">🧾 Receipt</label><select id="xFrom">${pre.photos.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}<option value="">Another file, or no receipt</option></select><div class="hint">Check the picture below is the bill - choose another photo if not.</div><div id="xFromPrev"></div>` : ''}
         <label for="xFile" id="xFileL">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
         <input id="xFile" type="file" accept="image/*,application/pdf">
         <div id="xPrev"></div>
@@ -1885,7 +1885,10 @@
 
   // a task's expense (2026-12-22): the normal Add expense form, filled in, with the task's photos offered as the receipt
   function claimTask(r, t, amount, note) {
-    const photos = t.comments.filter(c => c.photo).reverse().map(c => ({ id: c.id, label: '📎 Photo from ' + (c.by ? c.by.label : '') + ' · ' + c.when }));
+    // newest first, but a photo whose comment says bill / receipt / invoice comes first: it is the receipt, not a design or a picture of the work
+    const isBill = c => /bill|receipt|invoice|రశీదు|బిల్లు|रसीद|बिल/i.test(c.text);
+    const photos = t.comments.filter(c => c.photo).reverse().sort((a, b) => isBill(b) - isBill(a)).map((c, i) => ({ id: c.id,
+      label: '📎 ' + (c.text ? '“' + c.text.slice(0, 40) + (c.text.length > 40 ? '…' : '') + '”' : 'Photo ' + (i + 1)) + ' · ' + (c.by ? c.by.login : '') + ' · ' + c.when }));
     showAddExpense(r.tower, null, { iso: isoToday(), amount: amount || '', description: String(t.title).slice(0, 150), note: String(note || '').slice(0, 200),
                                     taskId: t.id, taskTitle: t.title, photos });
   }
