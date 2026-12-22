@@ -257,6 +257,15 @@
     logoutLocal(); showLogin('Logged out.');
   };
 
+  // the app version = the name of the offline copy (sw.js: jrt-shell-vNN), shown small at the bottom of Home
+  async function appVersion() {
+    try {                                                   // the members' app and the test copy share one site: take the copy holding OUR app.js
+      const mine = new URL('app.js', location.href).href;
+      for (const n of (await caches.keys()).filter(n => /^jrt-shell-v\d+$/.test(n)))
+        if (await (await caches.open(n)).match(mine)) return n.replace(/^jrt-shell-/, '');
+    } catch (e) { /* no offline copy */ }
+    return '';
+  }
   async function show(t, quiet) {                          // quiet: redraw with fresh data (no Loading…, keep the scroll)
     if (t !== 'expenses' && me && expTower && !me.towers.includes(expTower)) expTower = me.tower;   // bank team's other-tower view: Expenses only
     if (me && me.isSecurity) return startGuard();           // the gate login never sees member pages
@@ -285,6 +294,7 @@
       if (t === 'gate') await renderGate();
       if (t === 'building') await renderBuilding();
       if (view.firstElementChild) view.firstElementChild.dataset.shown = String(++showSeq);   // see apiIdle
+      if (t === 'home') appVersion().then(v => { if (v && tab === 'home' && !view.querySelector('.appver')) view.insertAdjacentHTML('beforeend', `<p class="appver">App ${esc(v)}</p>`); });
       if (quiet) window.scrollTo(0, y);
     } catch (e) {
       if (quiet) return;                                    // a failed quiet redraw keeps the page as it is

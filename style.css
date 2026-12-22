@@ -179,6 +179,7 @@ a.btn { text-decoration: none; text-align: center; }
 .cprev { margin-top: 8px; display: flex; align-items: flex-end; gap: 8px; }
 .cprev img { max-height: 120px; max-width: 70%; border-radius: 8px; }
 .cprev .linkbtn { float: none; }
+.appver { text-align: center; color: #9ca3af; font-size: 12px; margin: 18px 0 4px; }
 .pickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 4px 0 8px; }
 .pick { display: flex; flex-direction: column; gap: 4px; align-items: stretch; border: 2px solid #d1d5db; border-radius: 10px; background: #fff; padding: 4px; cursor: pointer; font: inherit; text-align: left; position: relative; }
 .pick.on { border-color: var(--ok); box-shadow: 0 0 0 2px var(--okbg); } .pick.on::after { content: '✓'; position: absolute; top: 4px; right: 6px; background: var(--ok); color: #fff; border-radius: 50%; width: 22px; height: 22px; font-size: 14px; display: flex; align-items: center; justify-content: center; }
