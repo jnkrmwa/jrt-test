@@ -1456,14 +1456,17 @@
     const act = t => t.status === 'open' || t.status === 'doing';
     const groups = {
       active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && !t.assigned),
-      mine: r.tasks.filter(t => act(t) && (t.mine || (t.createdBy && t.createdBy.login === r.me))), done: r.tasks.filter(t => !act(t)),
+      mine: r.tasks.filter(t => act(t) && (t.mine || (t.createdBy && t.createdBy.login === r.me))), done: r.tasks.filter(t => !act(t)), all: r.tasks,
     };
     const order = t => (t.overdue ? 0 : 1) * 10 + (t.urgent ? 0 : 1) * 5 + (t.due ? 0 : 1);
-    const list = groups[bldTF].slice().sort((a, b) => bldTF === 'done' ? b.ts - a.ts : order(a) - order(b) || (a.due || '').localeCompare(b.due || '') || b.ts - a.ts);
+    // cards: nobody yet (red), in progress (orange), done (green), cancelled (grey) - in that order
+    const stat = t => (act(t) ? (t.assigned ? 'doing' : 'open') : t.status === 'done' ? 'done' : 'cancel');
+    const rank = t => ['open', 'doing', 'done', 'cancel'].indexOf(stat(t));
+    const list = groups[bldTF].slice().sort((a, b) => rank(a) - rank(b) || (act(a) ? order(a) - order(b) || (a.due || '').localeCompare(b.due || '') || b.ts - a.ts : b.ts - a.ts));
     const chip = (k, l) => `<button class="chip ${bldTF === k ? 'on' : ''}" data-tf="${k}">${l} (${groups[k].length})</button>`;
     const who = w => w ? esc(w.label) : '';
     const card = t => {
-      const open = bldOpenTask === t.id;
+      const open = true;                                                    // the full task: in the popup
       const badges = [t.overdue ? `<span class="chip redflag">🚩 Late by ${t.lateDays} day${t.lateDays === 1 ? '' : 's'}</span>` : '', t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : t.regular ? '<span class="chip">🔁 Regular</span>' : '', t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
         `<span class="chip ${t.status === 'done' ? 'ok' : ''}">${esc(t.statusLabel)}</span>`].join(' ');
       const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">📅 Target ${esc(t.dueDay)}</b>` : `📅 Target ${esc(t.dueDay)}`) : (act(t) ? '📅 No target date yet' : ''),
@@ -1499,17 +1502,29 @@
         </div>`;
       }
       return `<div class="item task${open ? ' open' : ''}${t.overdue ? ' overdue' : ''}" data-task="${esc(t.id)}">
-        <div class="thead"><div class="row"><b>${esc(t.title)}</b><span style="font-size:18px">${open ? '▴' : '▾'}</span></div>
+        <div class="thead"><div class="row"><b style="font-size:17px">${esc(t.title)}</b><button class="linkbtn" data-tclose aria-label="Close" style="float:none;font-size:22px;color:#111">✕</button></div>
         <div style="margin:4px 0">${badges}</div><div class="muted" style="font-size:13px">${meta}</div></div>${body}</div>`;
+    };
+    const avatar = w => (w ? `<span class="tav" title="${esc(w.label)}">${esc(String(w.login).replace(/^T\d-/, ''))}</span>` : '<span class="tav none" title="Nobody yet">?</span>');
+    const tile = t => {
+      const flags = [t.overdue ? `<span class="chip redflag">🚩 Late ${t.lateDays}d</span>` : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '',
+        t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : '', t.swap && t.swap.forMe ? '<span class="chip warn">🤝 Asks you</span>' : '',
+        t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers</span>' : ''].filter(Boolean).join('');
+      const s = stat(t), label = { open: 'Nobody yet', doing: 'In progress', done: 'Done', cancel: 'Cancelled' }[s];
+      return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
+        ${t.details ? `<span class="tdesc">${esc(t.details)}</span>` : ''}
+        ${flags ? `<span class="tchips">${flags}</span>` : ''}
+        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">📅 ${esc(t.dueDay)}</b>` : `📅 ${esc(t.dueDay)}`) : ''}${t.asset ? ' · ' + esc(t.asset) : ''}${t.comments.length ? ` · 💬 ${t.comments.length}` : ''}</span>
+          <span class="twho"><span class="tst">${label}${t.assigned ? ' · ' + who(t.assigned) : ''}</span>${avatar(t.assigned)}</span></span></button>`;
     };
     view.innerHTML = bldTop(tower) +
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
       ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button><button class="btn secondary" id="tTeam" style="width:100%;margin-top:8px">👥 Team activity</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
-      <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}</div>
-      ${list.length ? `<div class="card list">${list.map(card).join('')}</div>` :
-        `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.' }[bldTF]}</div>`}
-      <p class="hint">Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. 🚩 = the target date has passed. Finished tasks show for 90 days.</p>`;
+      <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</div>
+      ${list.length ? `<div class="tgrid">${list.map(tile).join('')}</div>` :
+        `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
+      <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. 🚩 = the target date has passed. Finished tasks show for 90 days.</p>`;
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
@@ -1520,13 +1535,29 @@
     const byId = {}; r.tasks.forEach(t => { byId[t.id] = t; });
     const act2 = async (data, b, msg) => { if (b) b.disabled = true;
       try { await api('buildingTaskAction', data); toast(msg); show('building'); } catch (e) { toast(e.message); if (b) b.disabled = false; } };
-    view.querySelectorAll('[data-task]').forEach(el => {
+    // the popup with the whole task; it stays open after an action (the page is drawn again with bldOpenTask)
+    const drop = () => document.querySelectorAll('.modal.tmodal').forEach(m => m.remove());
+    const closeTask = () => { bldOpenTask = ''; drop(); };
+    view.querySelectorAll('[data-tcard]').forEach(b => b.onclick = () => { bldOpenTask = b.dataset.tcard; openTask(); });
+    openTask();
+    function openTask() {
+      drop();
+      const t0 = byId[bldOpenTask];
+      if (!t0) { bldOpenTask = ''; return; }
+      const m = document.createElement('div');
+      m.className = 'modal tmodal';
+      m.innerHTML = '<div class="sheet" role="dialog" aria-label="Task">' + card(t0) + '</div>';
+      document.body.appendChild(m);
+      m.onclick = e => { if (e.target === m) closeTask(); };
+      bindTask(m.querySelector('[data-task]'));
+    }
+    function bindTask(el) {
       const t = byId[el.dataset.task];
-      el.querySelector('.thead').onclick = () => { bldOpenTask = bldOpenTask === t.id ? '' : t.id; show('building'); };
+      el.querySelector('[data-tclose]').onclick = closeTask;
       el.querySelectorAll('[data-top]').forEach(b => b.onclick = () => {
         const op = b.dataset.top;
-        if (op === 'edit') return showTaskForm(r, t);
-        if (op === 'done') return showTaskDone(r, t);
+        if (op === 'edit') { drop(); return showTaskForm(r, t); }
+        if (op === 'done') { closeTask(); return showTaskDone(r, t); }
         if (op === 'due') { const x = el.querySelector('[data-duebox]'); x.hidden = !x.hidden; return; }
         if (op === 'volunteer') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
         if (op === 'pass') return confirm('Pass this task on to another member? Your turn comes again soon.') && (async () => {
@@ -1560,7 +1591,7 @@
           try { await api('buildingTaskComment', { id: t.id, text: inp.value }); show('building'); } catch (e) { toast(e.message); send.disabled = false; } };
         send.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
       }
-    });
+    }
   }
 
   // the item a task is about, from its title ('Manjeera water tank cleaning' -> Water tank); '' = none
