@@ -1857,7 +1857,12 @@
         <select id="pW" aria-label="Person" style="margin-top:8px"><option value="">Choose…</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
         <div class="err" id="pErr"></div>
-        <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>`;
+        <div class="actions"><button class="btn" id="pSave">${x ? 'Save changes' : 'Add template'}</button><button class="btn secondary" id="pBack">Cancel</button></div>
+        ${x ? `<div class="card" style="margin-top:12px;background:#f8fafc"><b>➕ Need one more time, outside the schedule?</b>
+          <div class="hint">Makes one task of this template now, for the date you choose. It is given out the same way (${x.random ? '🎲 random pick' : (x.turns || []).length ? '🔄 next in turn' : x.assignTo ? '👤 ' + esc(x.assignTo.label) : 'nobody yet'}${x.people === 2 ? ', 2 persons' : ''}). The regular dates do not change.</div>
+          <button type="button" class="btn secondary" id="pNow" style="width:100%;margin-top:8px">➕ Create a task now</button>
+          <div id="pNowBox" hidden><label for="pNowD">🎯 Target date</label><input id="pNowD" type="date" min="${isoToday()}">
+            <div class="actions"><button type="button" class="btn" id="pNowGo">Create task</button></div></div></div>` : ''}`;
       box.scrollTop = 0;
       suggestItem(r.assets, $('#pT'), $('#pA'), !x);
       const wks = new Set(x ? x.weeks : [1]);
@@ -1916,6 +1921,17 @@
           : mode === 'one' ? 'The person above gets it; a second one can volunteer or be added on the task.' : 'Two people can take it: the second one volunteers or is added on the task.'; };
       box.querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { ppl = Number(b.dataset.pn); drawPpl(); }); drawPpl();
       $('#pBack').onclick = load;
+      if ($('#pNow')) {                                                   // one task now, outside the schedule
+        $('#pNow').onclick = () => { $('#pNowBox').hidden = !$('#pNowBox').hidden; if (!$('#pNowBox').hidden) $('#pNowD').focus(); };
+        $('#pNowGo').onclick = async () => {
+          const b = $('#pNowGo'), due = $('#pNowD').value; $('#pErr').textContent = '';
+          if (!due) { toast('Choose the target date.'); return; }
+          b.disabled = true;
+          try { const res = await api('buildingTemplateTask', { tower: r.tower, id: x.id, due });
+                made = true; toast('Task created ✅' + (res.assigned ? ' - ' + res.assigned + ' told' : ' - nobody assigned yet')); load(); }
+          catch (e) { toast(e.message); b.disabled = false; }
+        };
+      }
       $('#pSave').onclick = async () => {
         const b = $('#pSave'); $('#pErr').textContent = '';
         if (mode === 'one' && !$('#pW').value) { $('#pErr').textContent = 'Choose the person.'; return; }
