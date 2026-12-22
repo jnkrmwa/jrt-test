@@ -1507,15 +1507,13 @@
     };
     const avatar = w => (w ? `<span class="tav" title="${esc(w.label)}">${esc(String(w.login).replace(/^T\d-/, ''))}</span>` : '<span class="tav none" title="Nobody yet">?</span>');
     const tile = t => {
-      const flags = [t.overdue ? `<span class="chip redflag">🚩 Late ${t.lateDays}d</span>` : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '',
-        t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : '', t.swap && t.swap.forMe ? '<span class="chip warn">🤝 Asks you</span>' : '',
-        t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers</span>' : ''].filter(Boolean).join('');
+      const flags = [t.overdue && act(t) ? `<span title="Late by ${t.lateDays} days">🚩</span>` : '', t.urgent ? '<span title="Urgent">🔥</span>' : '',
+        t.canPass ? '<span title="Your turn">🔄</span>' : '', t.swap && t.swap.forMe ? '<span title="Someone asks you">🤝</span>' : '',
+        t.reported ? '<span title="Reported">⚠️</span>' : '', t.help && !t.assigned && act(t) ? '<span title="Volunteers wanted">🙋</span>' : '',
+        t.comments.length ? `<span title="Comments">💬${t.comments.length}</span>` : ''].filter(Boolean).join('');
       const s = stat(t), label = { open: 'Nobody yet', doing: 'In progress', done: 'Done', cancel: 'Cancelled' }[s];
       return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
-        ${t.details ? `<span class="tdesc">${esc(t.details)}</span>` : ''}
-        ${flags ? `<span class="tchips">${flags}</span>` : ''}
-        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">📅 ${esc(t.dueDay)}</b>` : `📅 ${esc(t.dueDay)}`) : ''}${t.asset ? ' · ' + esc(t.asset) : ''}${t.comments.length ? ` · 💬 ${t.comments.length}` : ''}</span>
-          <span class="twho"><span class="tst">${label}${t.assigned ? ' · ' + who(t.assigned) : ''}</span>${avatar(t.assigned)}</span></span></button>`;
+        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}">${avatar(t.assigned)}</span></span></button>`;
     };
     view.innerHTML = bldTop(tower) +
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
@@ -1524,7 +1522,7 @@
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</div>
       ${list.length ? `<div class="tgrid">${list.map(tile).join('')}</div>` :
         `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
-      <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. 🚩 = the target date has passed. Finished tasks show for 90 days.</p>`;
+      <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done · date = target · the circle = flat of the person doing it · 🚩 late · 🔥 urgent · ⚠️ reported · 🙋 volunteers wanted · 🔄 your turn · 🤝 someone asks you. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
