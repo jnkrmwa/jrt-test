@@ -174,6 +174,10 @@ a.btn { text-decoration: none; text-align: center; }
 .tav.none { background: #fee2e2; color: #991b1b; font-size: 11px; } .tcard.s-cancel .tav.none, .tcard.s-done .tav.none { background: #e5e7eb; color: #374151; }
 .tcard .twho { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .tmodal .task.open { background: #fff; }
+.tlane { margin-top: 12px; }
+.tlhead { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 14px; color: #111; cursor: pointer; text-align: left; }
+.tlhead .tav { --c: #2962a8; } .tlhead .tcaret { width: 12px; font-size: 16px; color: #6b7280; }
+.tlhead .tcount { color: #6b7280; font-weight: 600; } .tlane .tgrid { margin-top: 4px; }
 .task.open { background: #f8fafc; border-radius: 10px; }
 .task.overdue { border-left: 4px solid var(--bad); padding-left: 8px; }
 .tcomment { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 6px 10px; margin-top: 6px; font-size: 14px; }

@@ -1438,6 +1438,7 @@
   // ---- Building step 2: Tasks
   const isoToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // today in India
   let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
+  const bldLaneShut = new Set();                                           // person lanes folded on the Tasks page
   function bldTop(tower) {
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
@@ -1515,12 +1516,24 @@
       return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
         <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}">${avatar(t.assigned)}</span></span></button>`;
     };
+    // swimlanes as Jira: nobody yet first, then one lane per person (me first, then by flat), each with its cards
+    const lanes = ls => {
+      const by = {};
+      ls.forEach(t => { const k = t.assigned ? t.assigned.login : ''; (by[k] = by[k] || []).push(t); });
+      const keys = Object.keys(by).sort((x, y) => (x === '' ? -2 : x === r.me ? -1 : 0) - (y === '' ? -2 : y === r.me ? -1 : 0) || x.localeCompare(y));
+      return keys.map(k => {
+        const ts = by[k], shut = bldLaneShut.has(k), p = k ? ts[0].assigned : null;
+        return `<div class="tlane"><button class="tlhead" data-lane="${esc(k)}"><span class="tcaret">${shut ? '▸' : '▾'}</span>${k ? avatar(p) : '<span class="tav none">?</span>'}
+          <b>${k ? who(p) : 'Nobody yet'}</b>${k === r.me ? ' <span class="muted">(you)</span>' : ''}<span class="tcount">${ts.length}</span></button>
+          ${shut ? '' : `<div class="tgrid">${ts.map(tile).join('')}</div>`}</div>`;
+      }).join('');
+    };
     view.innerHTML = bldTop(tower) +
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
       ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button><button class="btn secondary" id="tTeam" style="width:100%;margin-top:8px">👥 Team activity</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</div>
-      ${list.length ? `<div class="tgrid">${list.map(tile).join('')}</div>` :
+      ${list.length ? lanes(list) :
         `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
       <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done · date = target · the circle = flat of the person doing it · 🚩 late · 🔥 urgent · ⚠️ reported · 🙋 volunteers wanted · 🔄 your turn · 🤝 someone asks you. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
     bindBldTop();
@@ -1536,6 +1549,7 @@
     // the popup with the whole task; it stays open after an action (the page is drawn again with bldOpenTask)
     const drop = () => document.querySelectorAll('.modal.tmodal').forEach(m => m.remove());
     const closeTask = () => { bldOpenTask = ''; drop(); };
+    view.querySelectorAll('[data-lane]').forEach(b => b.onclick = () => { const k = b.dataset.lane; bldLaneShut.has(k) ? bldLaneShut.delete(k) : bldLaneShut.add(k); show('building'); });
     view.querySelectorAll('[data-tcard]').forEach(b => b.onclick = () => { bldOpenTask = b.dataset.tcard; openTask(); });
     openTask();
     function openTask() {
