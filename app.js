@@ -1564,7 +1564,7 @@
     const r = await api('buildingTasks', { tower });
     const act = t => t.status === 'open' || t.status === 'doing';
     const groups = {
-      active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && !t.assigned),
+      active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && (!t.assigned || t.helperFree)),
       mine: r.tasks.filter(t => act(t) && (t.mine || (t.createdBy && t.createdBy.login === r.me))), done: r.tasks.filter(t => !act(t)), all: r.tasks,
     };
     const order = t => (t.overdue ? 0 : 1) * 10 + (t.urgent ? 0 : 1) * 5 + (t.due ? 0 : 1);
@@ -1579,7 +1579,7 @@
       const badges = [t.overdue ? `<span class="chip redflag">🚩 Late by ${t.lateDays} day${t.lateDays === 1 ? '' : 's'}</span>` : '', t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : t.regular ? '<span class="chip">🔁 Regular</span>' : '', t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
         `<span class="chip ${t.status === 'done' ? 'ok' : ''}">${esc(t.statusLabel)}</span>`].join(' ');
       const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">📅 Target ${esc(t.dueDay)}</b>` : `📅 Target ${esc(t.dueDay)}`) : (act(t) ? '📅 No target date yet' : ''),
-        t.assigned ? `👤 ${who(t.assigned)}` : (act(t) ? '👤 Nobody yet' : ''), t.comments.length ? `💬 ${t.comments.length}` : ''].filter(Boolean).join(' · ');
+        t.assigned ? `👤 ${who(t.assigned)}${t.helper ? ` + ${who(t.helper)}` : t.helperFree && act(t) ? ' + <b>one more person needed</b>' : ''}` : (act(t) ? (t.people === 2 ? '👥 Nobody yet - needs 2 people' : '👤 Nobody yet') : ''), t.comments.length ? `💬 ${t.comments.length}` : ''].filter(Boolean).join(' · ');
       let body = '';
       if (open) {
         body = `<div class="tbody">
@@ -1593,12 +1593,13 @@
             <div class="actions" style="margin-top:8px">${t.swap.forMe ? `<button class="btn small" data-top="swapYes">✅ Yes, I'll do it</button><button class="btn small secondary" data-top="swapNo">❌ Sorry, can't</button>`
               : `<button class="btn small secondary" data-top="swapCancel">✕ Take back the request</button>`}</div></div>` : ''}
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
-            ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">🙋 I'll take this</button>` : ''}
+            ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">${t.assigned ? '🙋 I\'ll help (2nd person)' : '🙋 I\'ll take this'}</button>` : ''}
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
             ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.map(m => `<option value="${esc(m.login)}">${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canPass ? `<button class="btn small secondary" data-top="pass">➡️ I can't this time, pass it on</button>` : ''}
-            ${t.canUnassign && !t.canPass ? `<button class="btn small secondary" data-top="unassign">${t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
+            ${t.canUnassign && (!t.canPass || t.isHelper) ? `<button class="btn small secondary" data-top="unassign">${t.isHelper ? '↩️ Give back my place' : t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
             ${t.canAssign ? `<select data-tassign style="max-width:290px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
+            ${t.canAssign && t.people === 2 && t.assigned ? `<select data-tassign2 style="max-width:290px"><option value="">👥 ${t.helper ? 'Change the 2nd person…' : 'Choose the 2nd person…'}</option>${r.members.filter(m => m.login !== t.assigned.login).map(m => `<option value="${esc(m.login)}" ${t.helper && t.helper.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}${t.helper ? `<option value="-">✕ Take ${esc(t.helper.label)} off</option>` : ''}</select>` : ''}
             ${t.canDue ? `<button class="btn small secondary" data-top="due">📅 ${t.due ? 'Change target date' : 'Set target date'}</button>` : ''}
             ${t.canClaim && !act(t) ? `<button class="btn small" data-top="claim">🧾 ${(t.claims || []).some(c => c.state !== 'rejected') ? 'Claim another expense' : 'Claim expense'}</button>` : ''}
             ${t.canEdit && act(t) ? `<button class="btn small secondary" data-top="edit">✏️ Edit</button>` : ''}
@@ -1622,18 +1623,20 @@
       const flags = [t.overdue && act(t) ? `<span title="Late by ${t.lateDays} days">🚩</span>` : '', t.urgent ? '<span title="Urgent">🔥</span>' : '',
         t.canPass ? '<span title="Your turn">🔄</span>' : '', t.swap && t.swap.forMe ? '<span title="Someone asks you">🤝</span>' : '',
         t.reported ? '<span title="Reported">⚠️</span>' : '', t.help && !t.assigned && act(t) ? '<span title="Volunteers wanted">🙋</span>' : '',
+        t.helperFree && act(t) ? '<span title="One more person needed">👥</span>' : '',
         t.comments.length ? `<span title="Comments">💬${t.comments.length}</span>` : ''].filter(Boolean).join('');
       const s = stat(t), label = { open: 'Nobody yet', doing: 'In progress', done: 'Done', cancel: 'Cancelled' }[s];
       return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
-        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}">${avatar(t.assigned)}</span></span></button>`;
+        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}">${avatar(t.assigned)}${t.helper ? avatar(t.helper) : ''}</span></span></button>`;
     };
     // swimlanes as Jira: nobody yet first, then one lane per person (me first, then by flat), each with its cards
     const lanes = ls => {
       const by = {};
-      ls.forEach(t => { const k = t.assigned ? t.assigned.login : ''; (by[k] = by[k] || []).push(t); });
+      ls.forEach(t => { const k = t.assigned ? t.assigned.login : ''; (by[k] = by[k] || []).push(t);
+        if (t.helper) (by[t.helper.login] = by[t.helper.login] || []).push(t); });          // a 2-person task: in both lanes
       const keys = Object.keys(by).sort((x, y) => (x === '' ? -2 : x === r.me ? -1 : 0) - (y === '' ? -2 : y === r.me ? -1 : 0) || x.localeCompare(y));
       return keys.map(k => {
-        const ts = by[k], shut = bldLaneShut.has(k), p = k ? ts[0].assigned : null;
+        const ts = by[k], shut = bldLaneShut.has(k), p = k ? (ts[0].assigned.login === k ? ts[0].assigned : ts[0].helper) : null;
         return `<div class="tlane"><button class="tlhead" data-lane="${esc(k)}"><span class="tcaret">${shut ? '▸' : '▾'}</span>${k ? avatar(p) : '<span class="tav none">?</span>'}
           <b>${k ? who(p) : 'Nobody yet'}</b>${k === r.me ? ' <span class="muted">(you)</span>' : ''}<span class="tcount">${ts.length}</span></button>
           ${shut ? '' : `<div class="tgrid">${ts.map(tile).join('')}</div>`}</div>`;
@@ -1686,7 +1689,7 @@
           drop(); return claimTask(r, t);
         }
         if (op === 'due') { const x = el.querySelector('[data-duebox]'); x.hidden = !x.hidden; return; }
-        if (op === 'volunteer') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
+        if (op === 'volunteer') return act2({ id: t.id, op }, b, t.assigned ? '🙏 Thank you! You do it together with ' + t.assigned.label : '🙏 Thank you! The task is yours.');
         if (op === 'pass') return confirm('Pass this task on to another member? Your turn comes again soon.') && (async () => {
           b.disabled = true;
           try { const x = await api('buildingTaskAction', { id: t.id, op }); toast(x.to ? 'Passed on to ' + x.to : 'Everyone has passed - the committee will assign it'); show('building'); }
@@ -1694,7 +1697,8 @@
         if (op === 'swapYes') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
         if (op === 'swapNo') return act2({ id: t.id, op }, b, 'OK - they are told');
         if (op === 'swapCancel') return act2({ id: t.id, op }, b, 'Request taken back');
-        if (op === 'unassign') return confirm('Leave this task open for someone else?') && act2({ id: t.id, op }, b, 'The task is open again');
+        if (op === 'unassign') return confirm(t.isHelper ? 'Give back your place? Someone else can take it.' : t.helper ? 'Give this task back? ' + t.helper.label + ' keeps it.' : 'Leave this task open for someone else?') &&
+          act2({ id: t.id, op }, b, t.isHelper || t.helper ? 'Done - one more person needed' : 'The task is open again');
         if (op === 'cancel') { const n = prompt('Cancel this task? Reason (optional):'); if (n === null) return; return act2({ id: t.id, op, note: n }, b, 'Cancelled'); }
         if (op === 'reopen') return act2({ id: t.id, op }, b, 'Reopened');
         if (op === 'delete') return confirm('Delete this task for good?') && act2({ id: t.id, op }, b, 'Deleted');
@@ -1709,6 +1713,9 @@
         act2({ id: t.id, op: 'swapAsk', login: sw.value }, sw, 'Asked ✅ - you get a popup with the answer'); };
       const sel = el.querySelector('[data-tassign]');
       if (sel) sel.onchange = () => sel.value && act2({ id: t.id, op: 'assign', login: sel.value }, sel, 'Assigned ✅ - they get a popup');
+      const sel2 = el.querySelector('[data-tassign2]');                   // the second person of a 2-person task
+      if (sel2) sel2.onchange = () => !sel2.value ? null : sel2.value === '-' ? act2({ id: t.id, op: 'unassign', slot: 'helper' }, sel2, 'Taken off - one more person needed')
+        : act2({ id: t.id, op: 'assign', slot: 'helper', login: sel2.value }, sel2, 'Added ✅ - they get a popup');
       el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
         if (!confirm(b.closest('.tcomment').querySelector('[data-photo]') ? 'Delete this photo and its comment?' : 'Delete this comment?')) return;
         try { await api('buildingTaskComment', { op: 'delete', commentId: b.dataset.cdel }); show('building'); } catch (e) { toast(e.message); } });
@@ -1770,21 +1777,28 @@
       <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${r.canManage && !report ? contactSelect('kC', r.contacts, t && t.contact) : ''}
       ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
-      ${r.canManage && !report ? `<label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
+      ${r.canManage && !report ? `<label>👥 People needed</label><div class="filters" style="margin:0"><button type="button" class="chip" data-kn="1">👤 1 person</button><button type="button" class="chip" data-kn="2">👥 2 persons</button></div>
+        <label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>
+        <div id="kW2b"><label for="kW2">Second person (optional)</label><select id="kW2"><option value="">Nobody yet - someone can volunteer</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.helper && t.helper.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select></div>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
       <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
     suggestItem(r.assets, $('#kT'), $('#kA'), !t);
+    let people = t && t.people === 2 ? 2 : 1;
+    const drawPeople = () => { view.querySelectorAll('[data-kn]').forEach(b => b.classList.toggle('on', Number(b.dataset.kn) === people)); if ($('#kW2b')) $('#kW2b').hidden = people !== 2; };
+    view.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => { people = Number(b.dataset.kn); drawPeople(); }); drawPeople();
     $('#kBack').onclick = () => show('building');
     $('#kSave').onclick = async () => {
       const b = $('#kSave'); $('#kErr').textContent = '';
       if ($('#kDue') && r.canManage && !$('#kDue').value) { $('#kErr').textContent = 'Choose the target date.'; return; }
+      if (people === 2 && $('#kW2') && $('#kW2').value && $('#kW2').value === $('#kW').value) { $('#kErr').textContent = 'Choose two different people.'; return; }
       b.disabled = true;
       try {
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value, contactId: $('#kC') ? $('#kC').value : undefined,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
-          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report });
+          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report,
+          people: $('#kW2') ? people : undefined, assignTo2: $('#kW2') ? (people === 2 ? $('#kW2').value : '') : undefined });
         bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
       } catch (e) { $('#kErr').textContent = e.message; b.disabled = false; }
     };
@@ -1808,7 +1822,7 @@
         <p class="hint">A template makes the task by itself, on the Saturday at least one week before its date. The association, the committee and the person assigned get a popup.</p>
         <button class="btn" id="pAdd">➕ New template</button>
         ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
-          <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.asset ? esc(x.asset) : '', x.contact ? '📞 ' + esc(x.contact.name) : '', (x.turns || []).length ? '' : x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
+          <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.people === 2 ? '👥 2 persons' : '', x.asset ? esc(x.asset) : '', x.contact ? '📞 ' + esc(x.contact.name) : '', (x.turns || []).length ? '' : x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
           ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
           ${x.random ? `<div class="turnline">🎲 <b>Random pick:</b> ${x.turns.map(o => (o.had ? '✔️ ' : '') + esc(o.label)).join(', ')}${x.turns.some(o => o.had) ? ' <span class="muted">(✔️ = had a turn in this round)</span>' : ''}</div>` : (x.turns || []).length ? `<div class="turnline">🔄 <b>Take turns:</b> ${x.turns.map(o => esc(o.label) + (o.date ? ` <span class="muted">(${esc(o.date.slice(0, 6))})</span>` : '')).join(' → ')}</div>` : ''}
           <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
@@ -1838,6 +1852,8 @@
         ${contactSelect('pC', d.contacts, x && x.contact)}
         <label>Assign to</label><div class="filters" id="pMode" style="margin:0">${[['none', 'Nobody yet'], ['one', '👤 One person'], ['turns', '🔄 Take turns'], ['random', '🎲 Random pick']].map(([k, l]) => `<button type="button" class="chip" data-am="${k}">${l}</button>`).join('')}</div>
         <div id="pTurn" hidden></div>
+        <label>👥 People needed</label><div class="filters" style="margin:0"><button type="button" class="chip" data-pn="1">👤 1 person</button><button type="button" class="chip" data-pn="2">👥 2 persons</button></div>
+        <div class="hint" id="pNh"></div>
         <select id="pW" aria-label="Person" style="margin-top:8px"><option value="">Choose…</option>${r.members.map(o => `<option value="${esc(o.login)}" ${x && x.assignTo && x.assignTo.login === o.login ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${x ? `<label class="check"><input type="checkbox" id="pP" ${x.active ? '' : 'checked'}> ⏸️ Pause (no new tasks)</label><div class="hint">Changes apply to the next tasks. Tasks already made are not changed.</div>` : ''}
         <div class="err" id="pErr"></div>
@@ -1885,15 +1901,20 @@
             ${rnd ? '' : `<button type="button" class="linkbtn" data-tup="${i}" ${i ? '' : 'disabled'} aria-label="Move up">⬆️</button>`}<button type="button" class="linkbtn" data-tdel="${i}" aria-label="Remove">✕</button></div>`).join('')}
           ${rest.length ? `<select id="pTadd" aria-label="Add a member" style="margin-top:8px"><option value="">➕ Add a member…</option>${rest.map(o => `<option value="${esc(o.login)}">${esc(o.label)}</option>`).join('')}</select>` : ''}
           ${team.length ? `<button type="button" class="btn small secondary" id="pTall" style="margin-top:8px">➕ Add all Association and committee members (${team.length})</button>` : ''}
-          <div class="hint">${rnd ? 'The app picks one member by chance when the task is made and tells them by popup and WhatsApp. Nobody is picked again until everyone has had a turn. Someone who cannot do it passes it on, and the app picks another.'
+          <div class="hint">${rnd ? 'The app picks by chance when the task is made (one member, or two for a 2-person task) and tells them by popup and WhatsApp. Nobody is picked again until everyone has had a turn. Someone who cannot do it passes it on, and the app picks another.'
             : 'Each new task goes to the next member, who gets a popup and a WhatsApp. Someone who cannot do it passes it on and gets the turn after that.'}</div>`;
         $('#pTurn').querySelectorAll('[data-tup]').forEach(b => b.onclick = () => { const i = Number(b.dataset.tup); [turns[i - 1], turns[i]] = [turns[i], turns[i - 1]]; drawAssign(); });
         $('#pTurn').querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { turns.splice(Number(b.dataset.tdel), 1); drawAssign(); });
         if ($('#pTadd')) $('#pTadd').onchange = e => { if (e.target.value) { turns.push(e.target.value); drawAssign(); } };
         if ($('#pTall')) $('#pTall').onclick = () => { turns = turns.concat(team); drawAssign(); };
       };
-      box.querySelectorAll('[data-am]').forEach(b => b.onclick = () => { mode = b.dataset.am; drawAssign(); });
+      box.querySelectorAll('[data-am]').forEach(b => b.onclick = () => { mode = b.dataset.am; drawAssign(); drawPpl(); });
       drawAssign();
+      let ppl = x && x.people === 2 ? 2 : 1;                              // big jobs (garden, grass): two people each time
+      const drawPpl = () => { box.querySelectorAll('[data-pn]').forEach(b => b.classList.toggle('on', Number(b.dataset.pn) === ppl));
+        $('#pNh').textContent = ppl === 1 ? '' : mode === 'turns' || mode === 'random' ? 'Two members get each task, ' + (mode === 'random' ? 'picked' : 'in turn') + ' the same way. It counts as a turn for both.'
+          : mode === 'one' ? 'The person above gets it; a second one can volunteer or be added on the task.' : 'Two people can take it: the second one volunteers or is added on the task.'; };
+      box.querySelectorAll('[data-pn]').forEach(b => b.onclick = () => { ppl = Number(b.dataset.pn); drawPpl(); }); drawPpl();
       $('#pBack').onclick = load;
       $('#pSave').onclick = async () => {
         const b = $('#pSave'); $('#pErr').textContent = '';
@@ -1902,7 +1923,7 @@
         b.disabled = true;
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', active: !($('#pP') && $('#pP').checked) });
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked) });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
