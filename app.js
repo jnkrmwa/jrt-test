@@ -6,7 +6,7 @@
   let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const rupees = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   // storage names: the main app keeps its jrt_ names; a test copy (config.js JRT_INSTANCE, e.g. 'prodtest') gets
   // its own, so both on the same site never share a login
   const K = n => 'jrt_' + (window.JRT_INSTANCE ? window.JRT_INSTANCE + '_' : '') + n;
@@ -464,7 +464,7 @@
     // ⏳ waiting for transfer, grouped by who paid (how much to send each person); the bank team ticks + marks them
     const byWho = {};
     r.expenses.filter(e => !e.transferred).forEach(e => { (byWho[e.paidBy || '–'] = byWho[e.paidBy || '–'] || []).push(e); });
-    const rs = n => '₹' + Math.round(n).toLocaleString('en-IN');
+    const rs = n => '₹ ' + Math.round(n).toLocaleString('en-IN');
     const whoList = Object.entries(byWho).map(([who, l]) => ({ who, l: l.sort((a, b) => a.ts - b.ts), total: l.reduce((s, e) => s + e.amount, 0) }))
       .sort((a, b) => b.total - a.total);
     const waitHtml = !whoList.length ? '' : `<h2>⏳ Waiting for transfer (${r.pendingCount}) · ${rs(r.pendingAmount)}</h2>
@@ -648,7 +648,7 @@
         <div id="xPrev"></div>
         <button class="btn" id="xSave">${saveLabel}</button>
         <div class="err" id="err"></div>
-        ${f.needsApproval && !x ? '<p class="hint">An Association member (or a Committee Member, up to ₹2,000) approves it first; you get a message when it is approved.</p>' : ''}
+        ${f.needsApproval && !x ? '<p class="hint">An Association member (or a Committee Member, up to ₹ 2,000) approves it first; you get a message when it is approved.</p>' : ''}
       </div>
       <button class="btn secondary" id="xBack">Cancel</button>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
@@ -739,7 +739,7 @@
       $('#fErr').textContent = '';
       if (!desc || !(Number(amount.replace(/,/g, '')) > 0)) return ($('#fErr').textContent = 'Please fill the description and amount.');
       const kind = $('#fKind').value;
-      if (!confirm(`Add to ${r.title}?\n\n${kind === 'credit' ? 'Credit (received)' : 'Debit (spent)'}: ₹${amount}\n${desc}`)) return;
+      if (!confirm(`Add to ${r.title}?\n\n${kind === 'credit' ? 'Credit (received)' : 'Debit (spent)'}: ₹ ${amount}\n${desc}`)) return;
       b.disabled = true; b.textContent = 'Saving…';
       try {
         await api('fundAdd', { fund: fundView, date: $('#fDate').value, kind, desc, amount, note: $('#fNote') ? $('#fNote').value : '' });
@@ -915,7 +915,7 @@
   // bank vs JRT books (Association of the tower + admins only - the server sends it only to them)
   function reconCard(x) {
     if (!x) return '';
-    const n = v => (v === null || v === undefined ? '–' : '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    const n = v => (v === null || v === undefined ? '–' : '₹ ' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     const ok = x.difference !== null && Math.abs(x.difference) < 1;
     return `<div class="card ledger-card" style="border-left:4px solid ${ok ? 'var(--ok)' : 'var(--bad)'}">
       <div class="row ledger-title"><b>🏦 Bank vs JRT accounts</b>${ok ? '<span class="chip ok">✅ Matched</span>' : '<span class="chip bad">⚠️ Difference</span>'}</div>
@@ -925,7 +925,7 @@
         ${x.adjustment ? `<tr><td>Adjustment</td><td class="n">${n(x.adjustment)}</td></tr>` : ''}
         <tr class="tot"><td>Difference</td><td class="n ${ok ? 'in' : 'out'}">${n(x.difference)}</td></tr>
       </tbody></table></div>
-      <div class="hint" style="padding:6px 4px 0">As of today, from the balance sheet. Should be ₹0 after the month-end clearance. Visible to association members only.</div>
+      <div class="hint" style="padding:6px 4px 0">As of today, from the balance sheet. Should be ₹ 0 after the month-end clearance. Visible to association members only.</div>
     </div>`;
   }
 
@@ -1000,7 +1000,7 @@
           <td class="c">${stateChip(m.state)}</td>
           <td class="c role">${[[m.isSecurity, '👮', 'gate phone'], [m.isTenant, '🏠', 'tenant'], [m.admin, '🛠️', 'admin'], [m.association, '🏛️', 'association'],
             [m.bank, '🏦', 'bank'], [m.team, '👥', 'committee member'], [m.temple, '🛕', 'temple']].filter(x => x[0]).map(x => `<span title="${x[2]}">${x[1]}</span>`).join('')}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 👥 committee member (approves expenses up to ₹2,000) · 🛕 temple (adds temple entries) · 🏠 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🏛️ association (approves any expense) · 🏦 bank (uploads statement) · 👥 committee member (approves expenses up to ₹ 2,000) · 🛕 temple (adds temple entries) · 🏠 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -1033,7 +1033,7 @@
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
         <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower (any amount)</label>
         <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
-        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 👥 Committee Member - can approve expenses of their tower up to ₹2,000</label>
+        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 👥 Committee Member - can approve expenses of their tower up to ₹ 2,000</label>
         <label class="check"><input type="checkbox" id="gTemple" ${m.temple ? 'checked' : ''}> 🛕 Temple - can add Saibaba Temple fund entries</label>
         <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
       </div>`}
@@ -1990,7 +1990,7 @@
     const kind = ([['cleaning', /clean|wash|sweep/i], ['diesel', /diesel/i], ['battery', /batter/i], ['inspection', /inspect|check|test/i], ['service', /servic|\bamc\b|mainten|oil change/i]]
       .find(k => k[1].test(t.title)) || ['repair'])[0];                    // = server bldLogKind
     view.innerHTML = `<h1>✅ Mark done</h1><div class="card"><b>${esc(t.title)}</b>
-      <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. 50 L diesel bought, ₹4,600 - bill given to the treasurer"></textarea>
+      <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. 50 L diesel bought, ₹ 4,600 - bill given to the treasurer"></textarea>
       <label for="dA">📓 Goes into the log of</label><select id="dA" ${linked ? 'disabled' : ''}>${linked ? '' : '<option value="">– no item</option>'}${r.assets.map(a =>
         `<option value="${esc(a.id)}" ${a.id === item ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${t.canClaim ? `<label for="dM">💰 Amount spent (optional)</label><input id="dM" inputmode="decimal" placeholder="₹ - if you paid, the expense form opens next">` : ''}
