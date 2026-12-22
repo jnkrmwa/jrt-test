@@ -17,7 +17,79 @@
     clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500);
   }
 
+  // Fast pages: what a page only READS is kept (this phone, this login) and shown at once next time; a fresh copy
+  // loads quietly behind it and the page is redrawn if anything changed. Any save clears it all, so the page after
+  // a change is always fresh. Google takes 2-3 s for every call - this hides that wait when moving between pages.
+  const API_READ = new Set(['me', 'myPayments', 'notices', 'myDues', 'myTasks', 'expenseRequests', 'expenses', 'collections',
+    'collectionsHistory', 'balance', 'dues', 'fund', 'buildingTasks', 'buildingLog', 'buildingServices', 'buildingTemplates',
+    'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminMembers', 'activity']);
+  const API_NOCLEAR = new Set(['buildingTaskPhoto', 'receipt', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
+    'gateCompanies', 'expenseForm', 'requestCode', 'statementStatus']);                     // reads that are not kept - they change nothing
+  const API_FRESH_MS = 5e3, API_KEEP_MS = 3 * 864e5;                   // no re-check within 5 s; nothing older than 3 days is shown
+  const apiCKey = (action, data) => K('c_') + String(token() || '').slice(-12) + '|' + action + '|' + JSON.stringify(data || {});
+  function apiCacheClear() { Object.keys(localStorage).filter(k => k.startsWith(K('c_'))).forEach(k => localStorage.removeItem(k)); }
+  let apiGen = 0, apiRedraw = null;                                       // apiGen: +1 on every page change / save
+  // the reads each page makes are remembered (per login), so after the app opens - and after a save - they are
+  // fetched in the background, a few at a time: the first tap on a page then shows it at once too
+  const apiPlanKey = () => K('plan_') + String(token() || '').slice(-12);
+  let apiPlan = null, apiWarmT = null;
+  function apiRemember(action, data) {
+    if (!apiPlan) { try { apiPlan = JSON.parse(localStorage.getItem(apiPlanKey()) || '{}'); } catch (e) { apiPlan = {}; } }
+    const k = action + '|' + JSON.stringify(data || {});
+    if (apiPlan[k]) return;
+    apiPlan[k] = 1; const ks = Object.keys(apiPlan); if (ks.length > 30) delete apiPlan[ks[0]];   // e.g. months looked at once: the oldest go
+    try { localStorage.setItem(apiPlanKey(), JSON.stringify(apiPlan)); } catch (e) { /* only a hint */ }
+  }
+  function apiWarm(delay) {
+    clearTimeout(apiWarmT);
+    apiWarmT = setTimeout(async () => {
+      if (!token() || document.visibilityState === 'hidden') return;
+      if (!apiPlan) apiRemember('me', {});
+      const todo = Object.keys(apiPlan).filter(k => { const i = k.indexOf('|'), key = apiCKey(k.slice(0, i), JSON.parse(k.slice(i + 1)));
+        try { const c = JSON.parse(localStorage.getItem(key) || 'null'); return !c || Date.now() - c.at > 120e3; } catch (e) { return true; } });
+      const one = async () => { for (let k; (k = todo.shift());) { const i = k.indexOf('|'), a = k.slice(0, i), d = JSON.parse(k.slice(i + 1));
+        try { const s = JSON.stringify(await apiNet(a, d)); apiPut(apiCKey(a, d), s); } catch (e) { if (/LOGIN|log in/i.test(e.message)) return; delete apiPlan[k]; } } };
+      await Promise.all([one(), one(), one()]);                           // 3 at a time - Google is slow, not busy
+    }, delay);
+  }
   async function api(action, data) {
+    if (API_READ.has(action)) apiRemember(action, data);
+    if (!API_READ.has(action)) { const r = await apiNet(action, data); if (!API_NOCLEAR.has(action)) { apiCacheClear(); apiGen++; apiWarm(4e3); } return r; }
+    const key = apiCKey(action, data);
+    let c = null; try { c = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { /* none */ }
+    if (c && Date.now() - c.at < API_KEEP_MS) {
+      if (Date.now() - c.at > API_FRESH_MS) {
+        const gen = apiGen, page = tab;
+        apiNet(action, data).then(d => {
+          const s = JSON.stringify(d); apiPut(key, s);
+          if (s === c.s) return;
+          if (action === 'me') { if (me) Object.assign(me, d); return; }
+          clearTimeout(apiRedraw);                                        // redraw once, after the other calls of this page are in
+          apiRedraw = setTimeout(() => {
+            if (gen === apiGen && page === tab && apiIdle()) show(tab, true);
+          }, 250);
+        }).catch(() => { /* keep showing the copy */ });
+      }
+      return JSON.parse(c.s);
+    }
+    const d = await apiNet(action, data); apiPut(key, JSON.stringify(d)); return d;
+  }
+  // safe to redraw the page: it is still the page show() drew (not a form opened from it), nothing is being typed,
+  // and no popup is open except an idle task popup (it is drawn again with the new data)
+  let showSeq = 0;
+  function apiIdle() {
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return false;
+    if (!view.querySelector('[data-shown="' + showSeq + '"]')) return false;
+    return [...document.querySelectorAll('.modal')].every(m => { if (!m.classList.contains('tmodal')) return false;
+      const i = m.querySelector('[data-cnew]'), p = m.querySelector('[data-cprev]'); return !(i && i.value.trim()) && !(p && !p.hidden); });
+  }
+  function apiPut(key, s) {
+    if (s.length > 400e3) return;                                         // a very large answer is not kept
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), s })); }
+    catch (e) { apiCacheClear(); }                                        // phone storage full: start again
+  }
+  async function apiNet(action, data) {
     if (!window.JRT_API_URL) throw new Error('App is not configured yet');
     const res = await fetch(window.JRT_API_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -122,7 +194,7 @@
     me = r.me; startApp();
   }
 
-  function logoutLocal() { localStorage.removeItem(K('token')); me = null; setTheme(''); }
+  function logoutLocal() { localStorage.removeItem(apiPlanKey()); apiPlan = null; localStorage.removeItem(K('token')); apiCacheClear(); me = null; setTheme(''); }
 
   // tower colours: T1 blue, T2 green. body = own tower (top bar, tabs, phone status bar); #view = tower shown
   const THEME_COLOR = { T1: '#2962a8', T2: '#34654f' };
@@ -143,6 +215,9 @@
     if (window.JRT_INSTANCE) $('#modeBadge').textContent = me.mode === 'prod' ? 'PROD TEST' : String(window.JRT_INSTANCE).toUpperCase();
     expTower = me.tower;
     setTheme(me.tower);
+    if (!me.isTenant) { ['myPayments', 'notices'].forEach(a => apiRemember(a, {}));   // the main pages, before they are first opened
+      if (me.building) { apiRemember('buildingLog', { tower: me.tower }); apiRemember('buildingTasks', { tower: me.tower }); apiRemember('buildingServices', {}); } }
+    apiWarm(3e3);                                           // the other pages, in the background
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     $('#tabs [data-tab="dues"]').hidden = !((me.groups || []).includes('Association') && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
@@ -182,17 +257,19 @@
     logoutLocal(); showLogin('Logged out.');
   };
 
-  async function show(t) {
+  async function show(t, quiet) {                          // quiet: redraw with fresh data (no Loading…, keep the scroll)
     if (t !== 'expenses' && me && expTower && !me.towers.includes(expTower)) expTower = me.tower;   // bank team's other-tower view: Expenses only
     if (me && me.isSecurity) return startGuard();           // the gate login never sees member pages
     if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
+    if (!quiet) apiGen++;
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
       expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', building: '🏢 Building', bank: '🏦 Bank Account', dues: '💰 Dues', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     fitTabs();                                              // the bold active label may need a smaller font
-    view.innerHTML = '<div class="spinner">Loading…</div>';
+    const y = window.scrollY;
+    if (!quiet) view.innerHTML = '<div class="spinner">Loading…</div>';
     view.dataset.tower = ['grid', 'balance', 'expenses', 'admin', 'building'].includes(t) ? (expTower || me.tower) : me.tower;
     try {
       if (t === 'home') await renderHome();
@@ -207,7 +284,10 @@
       if (t === 'temple') await renderTemple();
       if (t === 'gate') await renderGate();
       if (t === 'building') await renderBuilding();
+      if (view.firstElementChild) view.firstElementChild.dataset.shown = String(++showSeq);   // see apiIdle
+      if (quiet) window.scrollTo(0, y);
     } catch (e) {
+      if (quiet) return;                                    // a failed quiet redraw keeps the page as it is
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
       $('#retry').onclick = () => show(t);
@@ -2633,7 +2713,7 @@
       location.reload();
     };
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) { updateReady = true; reloadIfSafe(); } });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); reloadIfSafe(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkUpdate(); apiWarm(1500); } reloadIfSafe(); });
     setInterval(() => { checkUpdate(); reloadIfSafe(); }, 30e3);   // update check itself at most every 5 min (checkUpdate)
   }
   if (mustInstall()) {
