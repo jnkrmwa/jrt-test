@@ -550,7 +550,9 @@
         <label for="xNote">Note (optional)</label>
         <textarea id="xNote" maxlength="200">${esc(x ? x.note : (pre.note || ''))}</textarea>
         ${pre.taskId ? `<div class="okbox" style="margin-top:12px">📋 For the task: <b>${esc(pre.taskTitle)}</b></div>` : ''}
-        ${(pre.photos || []).length ? `<label for="xFrom">🧾 Receipt</label><select id="xFrom">${pre.photos.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}<option value="">Another file, or no receipt</option></select><div class="hint">Check the picture below is the bill - choose another photo if not.</div><div id="xFromPrev"></div>` : ''}
+        ${(pre.photos || []).length ? `<label>🧾 Receipt - tap the photo of the bill</label><input type="hidden" id="xFrom" value="${esc(pre.photos[0].id)}">
+          <div class="pickgrid">${pre.photos.map((p, i) => `<button type="button" class="pick${i ? '' : ' on'}" data-pick="${esc(p.id)}" title="${esc(p.label)}"><span class="pimg">📎</span><span class="plab">${esc(p.label)}</span></button>`).join('')}
+          <button type="button" class="pick none" data-pick=""><span class="pimg">➕</span><span class="plab">Another file, or no receipt</span></button></div>` : ''}
         <label for="xFile" id="xFileL">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
         <input id="xFile" type="file" accept="image/*,application/pdf">
         <div id="xPrev"></div>
@@ -562,14 +564,16 @@
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
     const backTo = () => { if (pre.taskId) { bldSec = 'tasks'; bldOpenTask = pre.taskId; expTower = f.tower; show('building'); } else show('expenses'); };
     $('#xBack').onclick = backTo;
-    if ($('#xFrom')) {                                                    // the task photo chosen as receipt: preview; another file hides the choice
-      const fromPrev = async () => {
-        const id = $('#xFrom').value; $('#xFileL').hidden = $('#xFile').hidden = !!id; $('#xFromPrev').innerHTML = '';
-        if (!id) return;
+    if ($('#xFrom')) {                                                    // the task's photos as small pictures: tap the bill (works without any comment)
+      const sync = () => { const id = $('#xFrom').value; $('#xFileL').hidden = $('#xFile').hidden = !!id;
+        view.querySelectorAll('[data-pick]').forEach(b => b.classList.toggle('on', b.dataset.pick === id)); };
+      view.querySelectorAll('[data-pick]').forEach(async b => {
+        b.onclick = () => { $('#xFrom').value = b.dataset.pick; sync(); };
+        const id = b.dataset.pick; if (!id) return;
         try { if (!bldPhotoCache[id]) { const p = await api('buildingTaskPhoto', { commentId: id }); bldPhotoCache[id] = 'data:' + p.mime + ';base64,' + p.data; }
-              if ($('#xFrom') && $('#xFrom').value === id) $('#xFromPrev').innerHTML = `<img class="receipt-prev" alt="Receipt" src="${bldPhotoCache[id]}">`; } catch (e) { /* preview only */ }
-      };
-      $('#xFrom').onchange = fromPrev; fromPrev();
+              b.querySelector('.pimg').innerHTML = `<img alt="${esc(b.title)}" src="${bldPhotoCache[id]}">`; } catch (e) { /* the label stays */ }
+      });
+      sync();
     }
     $('#xFile').onchange = async () => {
       const file = $('#xFile').files[0];
@@ -1516,7 +1520,7 @@
           <div class="tcomments">${t.comments.map(c => `<div class="tcomment"><b>${esc(c.by ? c.by.label : '')}</b> <span class="muted" style="font-size:12px">${esc(c.when)}</span>
             ${c.canDelete ? `<button class="linkbtn" data-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}${c.text ? `<div style="white-space:pre-wrap">${esc(c.text)}</div>` : ''}
             ${c.photo ? `<button class="tphoto" data-photo="${esc(c.id)}" aria-label="Open the photo"><span class="muted">📎 Loading photo…</span></button>` : ''}</div>`).join('')}</div>
-          ${r.canHelp ? `<div data-cprev class="cprev" hidden></div><div class="row" style="gap:6px;margin-top:6px"><label class="btn small secondary" title="Add a photo" style="cursor:pointer">📎<input type="file" accept="image/*" data-cfile hidden></label><input data-cnew maxlength="1000" placeholder="💬 Add a comment / update" style="flex:1"><button class="btn small" data-csend>Send</button></div>` : ''}
+          ${r.canHelp ? `<div data-cprev class="cprev" hidden></div><div class="row" style="gap:6px;margin-top:6px"><label class="btn small secondary" title="Add a photo" style="cursor:pointer">📎<input type="file" accept="image/*" data-cfile hidden></label><input data-cnew maxlength="1000" placeholder="💬 Add a comment / update (Ex: Receipt)" style="flex:1"><button class="btn small" data-csend>Send</button></div>` : ''}
         </div>`;
       }
       return `<div class="item task${open ? ' open' : ''}${t.overdue ? ' overdue' : ''}" data-task="${esc(t.id)}">
@@ -1636,11 +1640,11 @@
         try { photo = await shrinkImage(f); } catch (e) { toast(e.message); return; }
         cprev.hidden = false;
         cprev.innerHTML = `<img alt="Photo to send" src="${photo.preview}"><button class="linkbtn" data-cpx title="Remove the photo">✕ Remove</button>`;
-        cprev.querySelector('[data-cpx]').onclick = () => { photo = null; cprev.hidden = true; cprev.innerHTML = ''; };
-        inp.placeholder = '💬 Add a line about the photo (optional)'; inp.focus();
+        cprev.querySelector('[data-cpx]').onclick = () => { photo = null; cprev.hidden = true; cprev.innerHTML = ''; inp.placeholder = '💬 Add a comment / update (Ex: Receipt)'; };
+        inp.placeholder = '💬 What is this photo? Ex: Receipt (needed)'; inp.focus();
       };
       if (send) {
-        const go = async () => { if (!inp.value.trim() && !photo) return; send.disabled = true;
+        const go = async () => { if (!inp.value.trim()) { if (photo) { toast('Write a line about the photo, e.g. Receipt'); inp.focus(); } return; } send.disabled = true;
           try { await api('buildingTaskComment', { id: t.id, text: inp.value, photo: photo ? { mime: photo.mime, data: photo.data } : undefined });
                 if (photo) toast('Photo added ✅'); show('building'); } catch (e) { toast(e.message); send.disabled = false; } };
         send.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
