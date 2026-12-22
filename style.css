@@ -179,6 +179,8 @@ a.btn { text-decoration: none; text-align: center; }
 .cprev { margin-top: 8px; display: flex; align-items: flex-end; gap: 8px; }
 .cprev img { max-height: 120px; max-width: 70%; border-radius: 8px; }
 .cprev .linkbtn { float: none; }
+.claim { border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: 14px; background: var(--warnbg); color: var(--warn); }
+.claim.approved { background: var(--tint); color: var(--navy); } .claim.paid { background: var(--okbg); color: var(--ok); } .claim.rejected { background: var(--badbg); color: var(--bad); }
 .tlane { margin-top: 12px; }
 .tlhead { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 4px 2px; font: inherit; font-size: 14px; color: #111; cursor: pointer; text-align: left; }
 .tlhead .tav { --c: #2962a8; } .tlhead .tcaret { width: 12px; font-size: 16px; color: #6b7280; }

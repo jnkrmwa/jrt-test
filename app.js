@@ -549,7 +549,9 @@
           <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
         <label for="xNote">Note (optional)</label>
         <textarea id="xNote" maxlength="200">${esc(x ? x.note : (pre.note || ''))}</textarea>
-        <label for="xFile">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
+        ${pre.taskId ? `<div class="okbox" style="margin-top:12px">📋 For the task: <b>${esc(pre.taskTitle)}</b></div>` : ''}
+        ${(pre.photos || []).length ? `<label for="xFrom">🧾 Receipt</label><select id="xFrom">${pre.photos.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('')}<option value="">Another file, or no receipt</option></select><div id="xFromPrev"></div>` : ''}
+        <label for="xFile" id="xFileL">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
         <input id="xFile" type="file" accept="image/*,application/pdf">
         <div id="xPrev"></div>
         <button class="btn" id="xSave">${saveLabel}</button>
@@ -558,7 +560,17 @@
       </div>
       <button class="btn secondary" id="xBack">Cancel</button>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
-    $('#xBack').onclick = () => show('expenses');
+    const backTo = () => { if (pre.taskId) { bldSec = 'tasks'; bldOpenTask = pre.taskId; expTower = f.tower; show('building'); } else show('expenses'); };
+    $('#xBack').onclick = backTo;
+    if ($('#xFrom')) {                                                    // the task photo chosen as receipt: preview; another file hides the choice
+      const fromPrev = async () => {
+        const id = $('#xFrom').value; $('#xFileL').hidden = $('#xFile').hidden = !!id; $('#xFromPrev').innerHTML = '';
+        if (!id) return;
+        try { if (!bldPhotoCache[id]) { const p = await api('buildingTaskPhoto', { commentId: id }); bldPhotoCache[id] = 'data:' + p.mime + ';base64,' + p.data; }
+              if ($('#xFrom') && $('#xFrom').value === id) $('#xFromPrev').innerHTML = `<img class="receipt-prev" alt="Receipt" src="${bldPhotoCache[id]}">`; } catch (e) { /* preview only */ }
+      };
+      $('#xFrom').onchange = fromPrev; fromPrev();
+    }
     $('#xFile').onchange = async () => {
       const file = $('#xFile').files[0];
       receipt = null; $('#xPrev').innerHTML = ''; $('#err').textContent = '';
@@ -578,6 +590,7 @@
       if (!(Number(String(data.amount).replace(/[₹,\s]/g, '')) > 0)) { $('#err').textContent = 'Please enter the amount.'; return; }
       if (!data.paidBy) { $('#err').textContent = 'Please choose who paid.'; return; }
       if (receipt) data.receipt = { mime: receipt.mime, data: receipt.data };
+      if (pre.taskId) { data.taskId = pre.taskId; if (!receipt && $('#xFrom') && $('#xFrom').value) data.receiptFrom = $('#xFrom').value; }
       b.disabled = true; b.textContent = 'Saving…';
       try {
         if (x) {
@@ -588,7 +601,7 @@
           const r = await api('addExpense', data);
           toast(r.status === 'added' ? `Added to the ${towerName(f.tower)} expenses sheet ✅` : 'Sent for approval ✅');
         }
-        expTower = f.tower; show('expenses');
+        expTower = f.tower; if (pre.taskId) return backTo(); show('expenses');
       } catch (e) {
         $('#err').textContent = e.message; b.disabled = false;
         b.textContent = saveLabel;
@@ -1481,6 +1494,7 @@
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
+          ${(t.claims || []).map(c => `<div class="claim ${c.state}">🧾 Expense ${rupees(c.amount)} · ${{ waiting: '⏳ waiting for approval', approved: '✅ approved – waiting for transfer', paid: '💸 paid', rejected: '❌ rejected' }[c.state]} · ${esc(c.by ? c.by.label : '')}</div>`).join('')}
           ${t.swap ? `<div class="okbox">🤝 ${t.swap.forMe ? `<b>${who(t.swap.from)}</b> asks: can you take this task?` : `Waiting for an answer from <b>${who(t.swap.to)}</b>. Until then the task is yours.`}
             <div class="actions" style="margin-top:8px">${t.swap.forMe ? `<button class="btn small" data-top="swapYes">✅ Yes, I'll do it</button><button class="btn small secondary" data-top="swapNo">❌ Sorry, can't</button>`
               : `<button class="btn small secondary" data-top="swapCancel">✕ Take back the request</button>`}</div></div>` : ''}
@@ -1492,6 +1506,7 @@
             ${t.canUnassign && !t.canPass ? `<button class="btn small secondary" data-top="unassign">${t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
             ${t.canAssign ? `<select data-tassign style="max-width:290px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canDue ? `<button class="btn small secondary" data-top="due">📅 ${t.due ? 'Change target date' : 'Set target date'}</button>` : ''}
+            ${t.canClaim && !act(t) ? `<button class="btn small" data-top="claim">🧾 ${(t.claims || []).some(c => c.state !== 'rejected') ? 'Claim another expense' : 'Claim expense'}</button>` : ''}
             ${t.canEdit && act(t) ? `<button class="btn small secondary" data-top="edit">✏️ Edit</button>` : ''}
             ${t.canCancel ? `<button class="btn small secondary" data-top="cancel">⚪ Cancel task</button>` : ''}
             ${t.canReopen ? `<button class="btn small secondary" data-top="reopen">🔄 Reopen</button>` : ''}
@@ -1572,6 +1587,10 @@
         const op = b.dataset.top;
         if (op === 'edit') { drop(); return showTaskForm(r, t); }
         if (op === 'done') { closeTask(); return showTaskDone(r, t); }
+        if (op === 'claim') {
+          if ((t.claims || []).some(c => c.state !== 'rejected') && !confirm('An expense was already claimed for this task. Claim another one (for example a second bill)?')) return;
+          drop(); return claimTask(r, t);
+        }
         if (op === 'due') { const x = el.querySelector('[data-duebox]'); x.hidden = !x.hidden; return; }
         if (op === 'volunteer') return act2({ id: t.id, op }, b, '🙏 Thank you! The task is yours.');
         if (op === 'pass') return confirm('Pass this task on to another member? Your turn comes again soon.') && (async () => {
@@ -1843,6 +1862,7 @@
       <label for="dN">What was done (optional)</label><textarea id="dN" maxlength="500" placeholder="e.g. 50 L diesel bought, ₹4,600 - bill given to the treasurer"></textarea>
       <label for="dA">📓 Goes into the log of</label><select id="dA" ${linked ? 'disabled' : ''}>${linked ? '' : '<option value="">– no item</option>'}${r.assets.map(a =>
         `<option value="${esc(a.id)}" ${a.id === item ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+      ${t.canClaim ? `<label for="dM">💰 Amount spent (optional)</label><input id="dM" inputmode="decimal" placeholder="₹ - if you paid, the expense form opens next">` : ''}
       <div id="dKbox"><label for="dK">As</label><select id="dK">${[['service', '🔧 Service'], ['repair', '🛠️ Repair'], ['cleaning', '🧽 Cleaning'], ['inspection', '🔍 Inspection'], ['diesel', '⛽ Diesel'], ['battery', '🔋 Battery change'], ['note', '📝 Note']]
         .map(([v, l]) => `<option value="${v}" ${v === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="err" id="dErr"></div>
@@ -1853,10 +1873,21 @@
     $('#dSave').onclick = async () => {
       const b = $('#dSave'); b.disabled = true;
       const a = r.assets.find(o => o.id === $('#dA').value);
+      const amt = $('#dM') ? Number(String($('#dM').value).replace(/[₹,\s]/g, '')) : 0;
+      if ($('#dM') && $('#dM').value.trim() && !(amt > 0)) { $('#dErr').textContent = 'Check the amount, or leave it empty.'; b.disabled = false; return; }
       try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '' });
-        toast(a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅'); show('building');
+        toast(a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅');
+        if (amt > 0) return claimTask(r, t, amt, $('#dN').value);
+        show('building');
       } catch (e) { $('#dErr').textContent = e.message; b.disabled = false; }
     };
+  }
+
+  // a task's expense (2026-12-22): the normal Add expense form, filled in, with the task's photos offered as the receipt
+  function claimTask(r, t, amount, note) {
+    const photos = t.comments.filter(c => c.photo).reverse().map(c => ({ id: c.id, label: '📎 Photo from ' + (c.by ? c.by.label : '') + ' · ' + c.when }));
+    showAddExpense(r.tower, null, { iso: isoToday(), amount: amount || '', description: String(t.title).slice(0, 150), note: String(note || '').slice(0, 200),
+                                    taskId: t.id, taskTitle: t.title, photos });
   }
 
   // ---- Building step 3: Services (one directory for both towers) + reviews
