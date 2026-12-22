@@ -1438,7 +1438,8 @@
   // ---- Building step 2: Tasks
   const isoToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // today in India
   let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
-  const bldLaneShut = new Set();                                           // person lanes folded on the Tasks page
+  const bldLaneShut = new Set();
+  const bldPhotoCache = {};                                                // task photos already loaded: {comment id: data url}                                           // person lanes folded on the Tasks page
   function bldTop(tower) {
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
@@ -1498,8 +1499,9 @@
           </div>
           <div data-duebox hidden class="row" style="gap:6px;margin:6px 0;justify-content:flex-start"><input type="date" data-duein aria-label="Target date" value="${esc(t.due)}" min="${isoToday()}" style="max-width:190px"><button class="btn small" data-duesave>Save date</button></div>
           <div class="tcomments">${t.comments.map(c => `<div class="tcomment"><b>${esc(c.by ? c.by.label : '')}</b> <span class="muted" style="font-size:12px">${esc(c.when)}</span>
-            ${c.canDelete ? `<button class="linkbtn" data-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}<div style="white-space:pre-wrap">${esc(c.text)}</div></div>`).join('')}</div>
-          ${r.canHelp ? `<div class="row" style="gap:6px;margin-top:6px"><input data-cnew maxlength="1000" placeholder="💬 Add a comment / update" style="flex:1"><button class="btn small" data-csend>Send</button></div>` : ''}
+            ${c.canDelete ? `<button class="linkbtn" data-cdel="${esc(c.id)}" title="Delete">✕</button>` : ''}${c.text ? `<div style="white-space:pre-wrap">${esc(c.text)}</div>` : ''}
+            ${c.photo ? `<button class="tphoto" data-photo="${esc(c.id)}" aria-label="Open the photo"><span class="muted">📎 Loading photo…</span></button>` : ''}</div>`).join('')}</div>
+          ${r.canHelp ? `<div data-cprev class="cprev" hidden></div><div class="row" style="gap:6px;margin-top:6px"><label class="btn small secondary" title="Add a photo" style="cursor:pointer">📎<input type="file" accept="image/*" data-cfile hidden></label><input data-cnew maxlength="1000" placeholder="💬 Add a comment / update" style="flex:1"><button class="btn small" data-csend>Send</button></div>` : ''}
         </div>`;
       }
       return `<div class="item task${open ? ' open' : ''}${t.overdue ? ' overdue' : ''}" data-task="${esc(t.id)}">
@@ -1595,12 +1597,33 @@
       const sel = el.querySelector('[data-tassign]');
       if (sel) sel.onchange = () => sel.value && act2({ id: t.id, op: 'assign', login: sel.value }, sel, 'Assigned ✅ - they get a popup');
       el.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
-        if (!confirm('Delete this comment?')) return;
+        if (!confirm(b.closest('.tcomment').querySelector('[data-photo]') ? 'Delete this photo and its comment?' : 'Delete this comment?')) return;
         try { await api('buildingTaskComment', { op: 'delete', commentId: b.dataset.cdel }); show('building'); } catch (e) { toast(e.message); } });
-      const send = el.querySelector('[data-csend]'), inp = el.querySelector('[data-cnew]');
+      // photos: small pictures in the comments (loaded once, kept for this visit); tap = full size
+      el.querySelectorAll('[data-photo]').forEach(async b => {
+        try {
+          const id = b.dataset.photo;
+          if (!bldPhotoCache[id]) { const p = await api('buildingTaskPhoto', { commentId: id }); bldPhotoCache[id] = 'data:' + p.mime + ';base64,' + p.data; }
+          b.innerHTML = `<img alt="Photo from ${esc(b.closest('.tcomment').querySelector('b').textContent)}" src="${bldPhotoCache[id]}">`;
+          b.onclick = () => { const m = document.createElement('div'); m.className = 'modal';
+            m.innerHTML = `<button class="close" aria-label="Close">×</button><img alt="Photo" src="${bldPhotoCache[id]}">`;
+            m.onclick = () => m.remove(); document.body.appendChild(m); };
+        } catch (e) { b.innerHTML = '<span class="muted">📎 Photo could not be loaded</span>'; }
+      });
+      const send = el.querySelector('[data-csend]'), inp = el.querySelector('[data-cnew]'), cfile = el.querySelector('[data-cfile]'), cprev = el.querySelector('[data-cprev]');
+      let photo = null;
+      if (cfile) cfile.onchange = async () => {
+        const f = cfile.files[0]; cfile.value = ''; if (!f) return;
+        try { photo = await shrinkImage(f); } catch (e) { toast(e.message); return; }
+        cprev.hidden = false;
+        cprev.innerHTML = `<img alt="Photo to send" src="${photo.preview}"><button class="linkbtn" data-cpx title="Remove the photo">✕ Remove</button>`;
+        cprev.querySelector('[data-cpx]').onclick = () => { photo = null; cprev.hidden = true; cprev.innerHTML = ''; };
+        inp.placeholder = '💬 Add a line about the photo (optional)'; inp.focus();
+      };
       if (send) {
-        const go = async () => { if (!inp.value.trim()) return; send.disabled = true;
-          try { await api('buildingTaskComment', { id: t.id, text: inp.value }); show('building'); } catch (e) { toast(e.message); send.disabled = false; } };
+        const go = async () => { if (!inp.value.trim() && !photo) return; send.disabled = true;
+          try { await api('buildingTaskComment', { id: t.id, text: inp.value, photo: photo ? { mime: photo.mime, data: photo.data } : undefined });
+                if (photo) toast('Photo added ✅'); show('building'); } catch (e) { toast(e.message); send.disabled = false; } };
         send.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
       }
     }
