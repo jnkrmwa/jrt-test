@@ -1576,7 +1576,7 @@
     const who = w => w ? esc(w.label) : '';
     const card = t => {
       const open = true;                                                    // the full task: in the popup
-      const badges = [t.overdue ? `<span class="chip redflag">🚩 Late by ${t.lateDays} day${t.lateDays === 1 ? '' : 's'}</span>` : '', t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : t.regular ? '<span class="chip">🔁 Regular</span>' : '', t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
+      const badges = [t.private ? '<span class="chip bad">🔒 Association only</span>' : '', t.overdue ? `<span class="chip redflag">🚩 Late by ${t.lateDays} day${t.lateDays === 1 ? '' : 's'}</span>` : '', t.canPass ? '<span class="chip warn">🔄 Your turn</span>' : t.regular ? '<span class="chip">🔁 Regular</span>' : '', t.reported ? '<span class="chip warn">⚠️ Reported</span>' : '', t.urgent ? '<span class="chip bad">🔥 Urgent</span>' : '', t.help && !t.assigned && act(t) ? '<span class="chip warn">🙋 Volunteers wanted</span>' : '',
         `<span class="chip ${t.status === 'done' ? 'ok' : ''}">${esc(t.statusLabel)}</span>`].join(' ');
       const meta = [t.asset ? esc(t.asset) : '', t.due ? (t.overdue ? `<b style="color:var(--bad)">📅 Target ${esc(t.dueDay)}</b>` : `📅 Target ${esc(t.dueDay)}`) : (act(t) ? '📅 No target date yet' : ''),
         t.assigned ? `👤 ${who(t.assigned)}${t.helper ? ` + ${who(t.helper)}` : t.helperFree && act(t) ? ' + <b>one more person needed</b>' : ''}` : (act(t) ? (t.people === 2 ? '👥 Nobody yet - needs 2 people' : '👤 Nobody yet') : ''), t.comments.length ? `💬 ${t.comments.length}` : ''].filter(Boolean).join(' · ');
@@ -1595,11 +1595,11 @@
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
             ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">${t.assigned ? '🙋 I\'ll help (2nd person)' : '🙋 I\'ll take this'}</button>` : ''}
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
-            ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.map(m => `<option value="${esc(m.login)}">${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
+            ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.filter(m => !t.private || (r.assoc || []).includes(m.login)).map(m => `<option value="${esc(m.login)}">${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canPass ? `<button class="btn small secondary" data-top="pass">➡️ I can't this time, pass it on</button>` : ''}
             ${t.canUnassign && (!t.canPass || t.isHelper) ? `<button class="btn small secondary" data-top="unassign">${t.isHelper ? '↩️ Give back my place' : t.mine ? '↩️ Give it back' : '↩️ Unassign'}</button>` : ''}
-            ${t.canAssign ? `<select data-tassign style="max-width:290px"><option value="">👤 Assign to…</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
-            ${t.canAssign && t.people === 2 && t.assigned ? `<select data-tassign2 style="max-width:290px"><option value="">👥 ${t.helper ? 'Change the 2nd person…' : 'Choose the 2nd person…'}</option>${r.members.filter(m => m.login !== t.assigned.login).map(m => `<option value="${esc(m.login)}" ${t.helper && t.helper.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}${t.helper ? `<option value="-">✕ Take ${esc(t.helper.label)} off</option>` : ''}</select>` : ''}
+            ${t.canAssign ? `<select data-tassign style="max-width:290px"><option value="">👤 Assign to…</option>${r.members.filter(m => !t.private || (r.assoc || []).includes(m.login)).map(m => `<option value="${esc(m.login)}" ${t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
+            ${t.canAssign && t.people === 2 && t.assigned ? `<select data-tassign2 style="max-width:290px"><option value="">👥 ${t.helper ? 'Change the 2nd person…' : 'Choose the 2nd person…'}</option>${r.members.filter(m => m.login !== t.assigned.login && (!t.private || (r.assoc || []).includes(m.login))).map(m => `<option value="${esc(m.login)}" ${t.helper && t.helper.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}${t.helper ? `<option value="-">✕ Take ${esc(t.helper.label)} off</option>` : ''}</select>` : ''}
             ${t.canDue ? `<button class="btn small secondary" data-top="due">📅 ${t.due ? 'Change target date' : 'Set target date'}</button>` : ''}
             ${t.canClaim && !act(t) ? `<button class="btn small" data-top="claim">🧾 ${(t.claims || []).some(c => c.state !== 'rejected') ? 'Claim another expense' : 'Claim expense'}</button>` : ''}
             ${t.canEdit && act(t) ? `<button class="btn small secondary" data-top="edit">✏️ Edit</button>` : ''}
@@ -1623,7 +1623,7 @@
       const flags = [t.overdue && act(t) ? `<span title="Late by ${t.lateDays} days">🚩</span>` : '', t.urgent ? '<span title="Urgent">🔥</span>' : '',
         t.canPass ? '<span title="Your turn">🔄</span>' : '', t.swap && t.swap.forMe ? '<span title="Someone asks you">🤝</span>' : '',
         t.reported ? '<span title="Reported">⚠️</span>' : '', t.help && !t.assigned && act(t) ? '<span title="Volunteers wanted">🙋</span>' : '',
-        t.helperFree && act(t) ? '<span title="One more person needed">👥</span>' : '',
+        t.helperFree && act(t) ? '<span title="One more person needed">👥</span>' : '', t.private ? '<span title="Association only">🔒</span>' : '',
         t.comments.length ? `<span title="Comments">💬${t.comments.length}</span>` : ''].filter(Boolean).join('');
       const s = stat(t), label = { open: 'Nobody yet', doing: 'In progress', done: 'Done', cancel: 'Cancelled' }[s];
       return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
@@ -1781,6 +1781,7 @@
         <label for="kW">Assign to (optional)</label><select id="kW"><option value="">Nobody yet</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.assigned && t.assigned.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>
         <div id="kW2b"><label for="kW2">Second person (optional)</label><select id="kW2"><option value="">Nobody yet - someone can volunteer</option>${r.members.map(m => `<option value="${esc(m.login)}" ${t && t.helper && t.helper.login === m.login ? 'selected' : ''}>${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select></div>` : ''}
       <label class="check"><input type="checkbox" id="kU" ${t && t.urgent ? 'checked' : ''}> 🔥 Urgent</label>
+      ${r.canPrivate && !report ? `<label class="check"><input type="checkbox" id="kP" ${t && t.private ? 'checked' : ''}> 🔒 Association only - hidden from everyone else (committee members too)</label>` : ''}
       ${report ? `<div class="hint">The association and committee members of ${towerName(r.tower)} get a popup. You get one when it is fixed.</div>` : `<label class="check"><input type="checkbox" id="kH" ${t && t.help ? 'checked' : ''}> 🙋 Ask for volunteers${t ? '' : ' (everyone in the tower gets a popup if nobody is assigned)'}</label>`}
       <div class="err" id="kErr"></div>
       <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
@@ -1788,6 +1789,14 @@
     let people = t && t.people === 2 ? 2 : 1;
     const drawPeople = () => { view.querySelectorAll('[data-kn]').forEach(b => b.classList.toggle('on', Number(b.dataset.kn) === people)); if ($('#kW2b')) $('#kW2b').hidden = people !== 2; };
     view.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => { people = Number(b.dataset.kn); drawPeople(); }); drawPeople();
+    const drawPriv = () => {                                              // association only: only association members can be chosen
+      const p = $('#kP') && $('#kP').checked;
+      ['#kW', '#kW2'].forEach(s => { const el = $(s); if (!el) return;
+        [...el.options].forEach(o => { o.hidden = p && !!o.value && !(r.assoc || []).includes(o.value); });
+        if (el.selectedOptions[0] && el.selectedOptions[0].hidden) el.value = ''; });
+      if ($('#kH')) { $('#kH').disabled = !!p; if (p) $('#kH').checked = false; }
+    };
+    if ($('#kP')) { $('#kP').onchange = drawPriv; drawPriv(); }
     $('#kBack').onclick = () => show('building');
     $('#kSave').onclick = async () => {
       const b = $('#kSave'); $('#kErr').textContent = '';
@@ -1798,6 +1807,7 @@
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value, contactId: $('#kC') ? $('#kC').value : undefined,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
           help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report,
+          private: $('#kP') ? $('#kP').checked : undefined,
           people: $('#kW2') ? people : undefined, assignTo2: $('#kW2') ? (people === 2 ? $('#kW2').value : '') : undefined });
         bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
       } catch (e) { $('#kErr').textContent = e.message; b.disabled = false; }
