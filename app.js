@@ -1950,7 +1950,7 @@
 
   // 👥 Team activity (popup; Association of the tower + admins): who takes tasks. Never on Home, never in a WhatsApp group
   const TEAM_STATE = { active: '<span class="chip ok">✅ Active</span>', doing: '<span class="chip ok">🔵 Has a task</span>', late: '<span class="chip bad">🚩 Late</span>',
-    helps: '<span class="chip ok">💬 Helping</span>', none: '<span class="chip warn">🙋 No task yet</span>' };
+    helps: '',                                                            // comments / log entries only: no label (2026-12-23) none: '<span class="chip warn">🙋 No task yet</span>' };
   async function showTeam(r) {
     const m = document.createElement('div');
     m.className = 'modal';
