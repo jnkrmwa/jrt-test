@@ -23,7 +23,7 @@
   const API_READ = new Set(['me', 'myPayments', 'notices', 'myDues', 'myTasks', 'expenseRequests', 'expenses', 'collections',
     'collectionsHistory', 'balance', 'dues', 'fund', 'buildingTasks', 'buildingLog', 'buildingServices', 'buildingTemplates',
     'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminMembers', 'activity']);
-  const API_NOCLEAR = new Set(['buildingTaskPhoto', 'receipt', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
+  const API_NOCLEAR = new Set(['buildingTaskPhoto', 'receipt', 'gateAskNow', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
     'gateCompanies', 'expenseForm', 'requestCode', 'statementStatus']);                     // reads that are not kept - they change nothing
   const API_FRESH_MS = 5e3, API_KEEP_MS = 3 * 864e5;                   // no re-check within 5 s; nothing older than 3 days is shown
   const apiCKey = (action, data) => K('c_') + String(token() || '').slice(-12) + '|' + action + '|' + JSON.stringify(data || {});
@@ -218,6 +218,7 @@
     if (!me.isTenant) { ['myPayments', 'notices'].forEach(a => apiRemember(a, {}));   // the main pages, before they are first opened
       if (me.building) { apiRemember('buildingLog', { tower: me.tower }); apiRemember('buildingTasks', { tower: me.tower }); apiRemember('buildingServices', {}); } }
     apiWarm(3e3);                                           // the other pages, in the background
+    setTimeout(checkGateAsk, 400);                          // a delivery waiting at the gate: its answer screen first
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     $('#tabs [data-tab="dues"]').hidden = !((me.groups || []).includes('Association') && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
@@ -1363,7 +1364,60 @@
     history.replaceState(null, '', location.pathname + location.search);
     openFromPopup(h);
   });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.open) openFromPopup(e.data.open); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.open) openFromPopup(e.data.open);
+    if (e.data && (e.data.ask || e.data.open === 'gate')) checkGateAsk();
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkGateAsk(); });
+
+  // 🛵 full-screen "delivery at the gate" screen, like a call screen (2026-12-23): Send back / Leave at gate / Allow.
+  // Shown when the alert arrives while the app is open, when the popup is tapped, or when the app is opened while the guard waits.
+  let askBusy = false, askShown = '';
+  async function checkGateAsk() {
+    if (!me || me.isSecurity || !me.gate || askBusy || document.visibilityState !== 'visible') return;
+    askBusy = true;
+    try { const r = await api('gateAskNow'); const a = (r.asks || [])[0]; if (a) showAskScreen(a, r.replies || {}); } catch (e) { /* quiet: the popup and the Gate page still work */ }
+    askBusy = false;
+  }
+  function showAskScreen(a, replies) {
+    if ($('#askScreen')) { if (askShown === a.id) return; $('#askScreen').remove(); }
+    askShown = a.id;
+    const d = document.createElement('div');
+    d.id = 'askScreen'; d.className = 'askscreen';
+    d.innerHTML = `<button class="askx" aria-label="Close">✕</button>
+      <div class="askflat">Flat ${esc(me.flat || me.loginId)}</div>
+      <div class="askcard"><div class="askicon">🛵</div>
+        <h2>Your ${esc(a.company)} delivery is at the gate</h2>
+        <div class="muted">${a.guard ? '👮 ' + esc(a.guard) + ' · ' : ''}asked at ${esc(a.time)}</div>
+        <div class="askleft" id="askLeft"></div></div>
+      <div class="askbtns">
+        <button data-ans="back"><span class="c no">✕</span>Send<br>back</button>
+        <button data-ans="gate"><span class="c gate">📦</span>Leave<br>at gate</button>
+        <button data-ans="up"><span class="c yes">✓</span>Allow</button></div>`;
+    document.body.appendChild(d);
+    const end = Date.now() + Math.max(0, 120 - (a.age || 0)) * 1000;
+    const buzz = on => { try { if (navigator.vibrate) navigator.vibrate(on ? [500, 250, 500] : 0); } catch (e) { /* not allowed yet */ } };
+    let iv = 0;
+    const stop = () => { clearInterval(iv); buzz(false); };
+    const tick = () => {
+      if (!document.body.contains(d)) return stop();
+      const s = Math.round((end - Date.now()) / 1000);
+      $('#askLeft').textContent = s > 0 ? '⏱ The guard waits ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '⏱ The guard will call you – you can still answer here';
+      if (s > 0 && s % 3 === 0) buzz(true);                                // rings (vibrates) every 3 s while the guard waits
+    };
+    iv = setInterval(tick, 1000); tick();
+    const close = () => { stop(); d.remove(); };
+    d.querySelector('.askx').onclick = close;
+    d.querySelectorAll('[data-ans]').forEach(b => b.onclick = async () => {
+      d.querySelectorAll('button').forEach(x => { x.disabled = true; }); stop();
+      try {
+        const r = await api('gateReply', { id: a.id, answer: b.dataset.ans });
+        close();
+        toast(r && r.already ? 'Someone in your flat already answered.' : 'Told the gate: ' + (replies[b.dataset.ans] || '') + ' ✅');
+        if (tab === 'gate') show('gate', true);
+      } catch (e) { toast(e.message); d.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+    });
+  }
   const noticeCard = (n, edit) => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
     <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${(n.link && linkLabel(n.link)) || (n.row && edit)
       ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
@@ -2757,7 +2811,7 @@
     const formBusy = () => {
       const a = document.activeElement;
       if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return true;
-      if (document.querySelector('#askPie, .gspin, #tplModal')) return true;                 // guard waiting / a button still working
+      if (document.querySelector('#askPie, .gspin, #tplModal, #askScreen')) return true;                 // guard waiting / a button still working
       return [...document.querySelectorAll('#view input, #view textarea, #view select')].some(el =>
         el.tagName === 'SELECT' ? [...el.options].some(o => o.selected !== o.defaultSelected)
           : /^(checkbox|radio)$/.test(el.type) ? el.checked !== el.defaultChecked : el.value !== el.defaultValue);

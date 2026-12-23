@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v154';
+const CACHE = 'jrt-shell-v155';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 // the API address for the popup buttons (config.js sets window.JRT_API_URL; there is no window in a service worker)
@@ -32,7 +32,8 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'JRT App', {
     body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || '', reply: d.reply || null }, tag: d.tag,
     actions: d.actions || [], requireInteraction: !!d.urgent, vibrate: d.urgent ? [300, 150, 300, 150, 300] : undefined, renotify: !!d.tag
-  }));
+  }).then(() => d.reply ? self.clients.matchAll({ type: 'window', includeUncontrolled: true })     // gate delivery: an open app shows
+    .then(list => list.forEach(c => c.postMessage({ ask: d.reply.id }))) : null));                  // its full-screen answer screen now
 });
 
 // a popup button (gate delivery: Allow / Leave at gate): answer straight to the API, then confirm with a small popup
