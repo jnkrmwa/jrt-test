@@ -1090,7 +1090,7 @@
           ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – ${st.autoImport ? 'it is being imported into the accounts (a few minutes)' : 'it will be loaded into the accounts at the next daily update (morning / evening)'}. No need to upload again.`
           : esc(light[2])}</p>
       </div>
-      <div class="card">
+      ${st.canBalance ? `<div class="card">
         <b>🏦 Bank account balance</b>
         <p class="muted" style="margin:6px 0 8px">Type the balance shown in the bank's app or passbook. If it is not the same as the loaded statement, the bank has newer transactions and a new statement is needed.</p>
         ${bk ? `<div class="row"><div><div class="amt" style="font-size:1.25em">${rupees(bk.bal)}</div>
@@ -1098,7 +1098,7 @@
             ${bk.needed ? `<span class="chip bad">${signed(bk.diff)} vs statement</span>` : st.last && Math.abs(bk.diff) < 0.01 ? '<span class="chip ok">✅ Matches the statement</span>' : '<span class="chip">older than the statement</span>'}</div>` : ''}
         <div class="row" style="gap:6px;margin-top:10px"><input id="bBal" inputmode="decimal" placeholder="Balance today, e.g. 245000.50" style="flex:1">
           <button class="btn small" id="bBalSave">Save</button></div>
-      </div>
+      </div>` : ''}
       <div class="card">
         <b>Upload a statement</b>
         <p class="muted" style="margin:6px 0 10px">Download the statement from the bank as <b>XLS</b> or <b>PDF</b>, starting on or before
@@ -1130,7 +1130,7 @@
           <td class="c">${u.pdf && !u.from ? '' : u.newRows}</td><td class="n">${u.pdf && !u.from ? '' : rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
     $('#bRefresh').onclick = () => show('bank');
-    $('#bBalSave').onclick = async () => {
+    if ($('#bBalSave')) $('#bBalSave').onclick = async () => {
       const v = $('#bBal').value.trim();
       if (!v) return toast('Enter the bank balance');
       $('#bBalSave').disabled = true;
