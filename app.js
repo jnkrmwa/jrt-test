@@ -1369,6 +1369,7 @@
     if (e.data && (e.data.ask || e.data.open === 'gate')) checkGateAsk();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkGateAsk(); });
+  setInterval(() => { if (!$('#askScreen')) checkGateAsk(); }, 15e3);   // backup while the app is on screen (the push message may not reach an open app)
 
   // 🛵 full-screen "delivery at the gate" screen, like a call screen (2026-12-23): Send back / Leave at gate / Allow.
   // Shown when the alert arrives while the app is open, when the popup is tapped, or when the app is opened while the guard waits.
