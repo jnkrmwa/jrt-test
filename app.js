@@ -1399,8 +1399,8 @@
     ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
   const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
-    if (/^admin-upi(~|$)/.test(String(link || ''))) {        // #admin-upi~<flat>~<type>~<value>: Admin > ➕ UPI info, filled in
-      const q = String(link).split('~').slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+    if (/^admin-upi([~/]|$)/.test(String(link || ''))) {     // #admin-upi/<flat>/<type>/<value>: Admin > ➕ UPI info, filled in
+      const q = String(link).split(/[~/]/).slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
       upiPrefill = { flat: q[0] || '', type: q[1] || '', value: q[2] || '' };
       adminView = 'members';
       return 'admin';
