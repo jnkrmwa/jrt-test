@@ -375,24 +375,52 @@
   // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
   // one-time levies (owners only, from myDues): Corpus Fund / Bore, shown while something is left
   const LEVIES = [['corpus', '🏦 Corpus Fund'], ['bore', '🚰 Bore']];
-  const leviesDue = d => LEVIES.filter(([k]) => d && d[k] && d[k].left > 0).map(([k, label]) => Object.assign({ label }, d[k]));
+  const leviesDue = d => LEVIES.filter(([k]) => d && d[k] && d[k].left > 0).map(([k, label]) => Object.assign({ key: k, label }, d[k]));
   function duesCard(d) {
     if (!d || !d.known) return '';
     const flat = `<div class="muted" style="font-size:12px">Flat ${esc(me.flat || '')}</div>`;
     const lv = leviesDue(d);
     if (!d.items.length && !lv.length) return `<div class="card row"><span>✅ No pending dues${flat}</span><span class="muted">Thank you!</span></div>`;
-    const total = d.total + lv.reduce((s, x) => s + x.left, 0);
-    return `<div class="card" style="border-left:4px solid var(--bad)">
-      <div class="row"><div><b>⚠️ Pending dues</b>${flat}</div><span class="amt out">${rupees(total)}</span></div>
+    const later = `<div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div>`;
+    const maint = !d.items.length ? '' : `<div class="card" style="border-left:4px solid var(--bad)">
+      <div class="row"><div><b>⚠️ Maintenance due</b>${flat}</div><span class="amt out">${rupees(d.total)}</span></div>
       ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
         <span>${rupees(x.amount)}</span></div>`).join('')}
-      ${lv.map(x => `<div class="row" style="margin-top:6px"><span>${x.label}<div class="muted" style="font-size:12px">paid ${rupees(x.paid)} of ${rupees(x.due)}</div></span>
-        <span>${rupees(x.left)}</span></div>`).join('')}
-      ${d.items.length ? upiPay(d) : `<div class="actions" style="margin-top:12px"><button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
-      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`}
-      ${d.items.length && lv.length && isPhone() ? `<div class="muted" style="margin-top:4px">The Pay button is for maintenance only.</div>` : ''}
-      <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
+      ${upiPay(d.total, 'Maintenance ' + (me.flat || '') + ' ' + d.items.map(x => x.month).join(' + '))}${later}</div>`;
+    // Corpus Fund: paid in parts, so the amount can be changed before the UPI app opens
+    const levy = x => `<div class="card" style="border-left:4px solid var(--warn, #e8a33d)">
+      <div class="row"><div><b>${x.label} due</b>${flat}</div><span class="amt out">${rupees(x.left)}</span></div>
+      <div class="muted" style="margin-top:4px">Paid ${rupees(x.paid)} of ${rupees(x.due)}</div>
+      ${x.key === 'corpus' ? upiPay(x.left, 'Corpus Fund ' + (me.flat || ''), true) : upiPay(x.left, 'Bore ' + (me.flat || ''))}${later}</div>`;
+    return maint + lv.map(levy).join('');
   }
+
+  // pay by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
+  // same UPI ID as the WhatsApp reminders); Copy works everywhere. edit = amount box (Corpus Fund instalments)
+  const UPI_ID = 'janakiramawelfare@sbi', UPI_NAME = 'Janaki Rama Welfare Association';
+  const upiLink = (amount, note) => 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) +
+    (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(String(note).slice(0, 50));
+  function upiPay(amount, note, edit) {
+    const box = edit ? `<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-start"><label class="muted">Amount ₹</label>
+        <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
+      <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap Pay.</div>` : '';
+    return `${box}<div class="actions" style="margin-top:12px">
+        ${isPhone() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
+        <button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
+      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`;
+  }
+  // amount box: the Pay link follows it (empty or 0 = the UPI app asks for the amount)
+  document.addEventListener('input', e => {
+    const box = e.target.closest('[data-upiamt]');
+    if (!box) return;
+    const a = box.closest('.card').querySelector('[data-upiedit]');
+    if (a) a.href = upiLink(Math.round(Number(box.value) || 0), a.dataset.upinote);
+  });
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('[data-copyupi]')) return;
+    try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copied ✅ ' + UPI_ID); } catch (err) { prompt('Copy the UPI ID:', UPI_ID); }
+  });
+
   // My Payments: one card per levy (paid in full / part paid / not paid) with the payments known
   function levyCards(d) {
     return LEVIES.filter(([k]) => d && d[k]).map(([k, label]) => {
@@ -406,23 +434,6 @@
         <div class="muted" style="margin:4px 0">Paid ${rupees(x.paid)} of ${rupees(x.due)}</div>${parts}${pays}</div>`;
     }).join('');
   }
-
-  // pay the dues by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
-  // same UPI ID as the WhatsApp reminders); Copy works everywhere
-  const UPI_ID = 'janakiramawelfare@sbi', UPI_NAME = 'Janaki Rama Welfare Association';
-  function upiPay(d) {
-    const note = 'Maintenance ' + (me.flat || '') + ' ' + d.items.map(x => x.month).join(' + ');
-    const link = 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) + '&am=' + Number(d.total).toFixed(2) +
-      '&cu=INR&tn=' + encodeURIComponent(note.slice(0, 50));
-    return `<div class="actions" style="margin-top:12px">
-        ${isPhone() ? `<a class="btn small ok" href="${esc(link)}">💳 Pay ${rupees(d.total)} by UPI</a>` : ''}
-        <button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
-      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`;
-  }
-  document.addEventListener('click', async e => {
-    if (!e.target.closest('[data-copyupi]')) return;
-    try { await navigator.clipboard.writeText(UPI_ID); toast('UPI ID copied ✅ ' + UPI_ID); } catch (err) { prompt('Copy the UPI ID:', UPI_ID); }
-  });
 
   // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
   function payTable(list, title) {
