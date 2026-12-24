@@ -373,16 +373,38 @@
   }
 
   // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
+  // one-time levies (owners only, from myDues): Corpus Fund / Bore, shown while something is left
+  const LEVIES = [['corpus', '🏦 Corpus Fund'], ['bore', '🚰 Bore']];
+  const leviesDue = d => LEVIES.filter(([k]) => d && d[k] && d[k].left > 0).map(([k, label]) => Object.assign({ label }, d[k]));
   function duesCard(d) {
     if (!d || !d.known) return '';
     const flat = `<div class="muted" style="font-size:12px">Flat ${esc(me.flat || '')}</div>`;
-    if (!d.items.length) return `<div class="card row"><span>✅ No pending dues${flat}</span><span class="muted">Thank you!</span></div>`;
+    const lv = leviesDue(d);
+    if (!d.items.length && !lv.length) return `<div class="card row"><span>✅ No pending dues${flat}</span><span class="muted">Thank you!</span></div>`;
+    const total = d.total + lv.reduce((s, x) => s + x.left, 0);
     return `<div class="card" style="border-left:4px solid var(--bad)">
-      <div class="row"><div><b>⚠️ Pending dues</b>${flat}</div><span class="amt out">${rupees(d.total)}</span></div>
+      <div class="row"><div><b>⚠️ Pending dues</b>${flat}</div><span class="amt out">${rupees(total)}</span></div>
       ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
         <span>${rupees(x.amount)}</span></div>`).join('')}
-      ${upiPay(d)}
+      ${lv.map(x => `<div class="row" style="margin-top:6px"><span>${x.label}<div class="muted" style="font-size:12px">paid ${rupees(x.paid)} of ${rupees(x.due)}</div></span>
+        <span>${rupees(x.left)}</span></div>`).join('')}
+      ${d.items.length ? upiPay(d) : `<div class="actions" style="margin-top:12px"><button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
+      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`}
+      ${d.items.length && lv.length && isPhone() ? `<div class="muted" style="margin-top:4px">The Pay button is for maintenance only.</div>` : ''}
       <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
+  }
+  // My Payments: one card per levy (paid in full / part paid / not paid) with the payments known
+  function levyCards(d) {
+    return LEVIES.filter(([k]) => d && d[k]).map(([k, label]) => {
+      const x = d[k];
+      const chip = x.left <= 0 ? '<span class="chip ok">✅ Paid in full</span>' : x.paid > 0 ? `<span class="chip warn">${rupees(x.left)} due</span>`
+        : `<span class="chip bad">${rupees(x.left)} due</span>`;
+      const pays = (x.pays || []).map(p => `<div class="row"><span class="muted">${esc(p.date)}</span><span>${rupees(p.amount)}</span></div>`).join('');
+      const parts = (x.parts || []).map(p => `<div class="row"><span class="muted">Bore ${p.part}</span>${p.paid >= p.due
+        ? `<span>✅ ${rupees(p.paid)}</span>` : `<span class="amt out">${rupees(p.due - p.paid)} due</span>`}</div>`).join('');
+      return `<div class="card"><div class="row"><b>${label}</b>${chip}</div>
+        <div class="muted" style="margin:4px 0">Paid ${rupees(x.paid)} of ${rupees(x.due)}</div>${parts}${pays}</div>`;
+    }).join('');
   }
 
   // pay the dues by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
@@ -418,10 +440,11 @@
   }
 
   async function renderPayments() {
-    const pay = await api('myPayments');
+    const [pay, dues] = await Promise.all([api('myPayments'), api('myDues').catch(() => null)]);
     view.innerHTML = `
       <h1>My payments</h1>
       <div class="card row"><div>This month</div>${statusChip(pay.thisMonth)}</div>
+      ${levyCards(dues)}
       ${payTable(pay.payments, 'Last 12 months')}
       <p class="muted">Payments appear here once the bank statement is processed.</p>`;
   }
