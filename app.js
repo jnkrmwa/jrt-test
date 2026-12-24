@@ -914,10 +914,12 @@
   }
 
   // bank vs JRT books (Association of the tower + admins only - the server sends it only to them)
+  // Whole rupees; up to ₹ 2 difference counts as matched (user 2026-12-24; same RECON_TOLERANCE in jrt_maint.py validate)
+  const RECON_TOLERANCE = 2;
   function reconCard(x) {
     if (!x) return '';
-    const n = v => (v === null || v === undefined ? '–' : '₹ ' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    const ok = x.difference !== null && Math.abs(x.difference) < 1;
+    const n = v => (v === null || v === undefined ? '–' : '₹ ' + Math.round(Number(v)).toLocaleString('en-IN'));
+    const ok = x.difference !== null && Math.abs(x.difference) <= RECON_TOLERANCE;
     return `<div class="card ledger-card" style="border-left:4px solid ${ok ? 'var(--ok)' : 'var(--bad)'}">
       <div class="row ledger-title"><b>🏦 Bank vs JRT accounts</b>${ok ? '<span class="chip ok">✅ Matched</span>' : '<span class="chip bad">⚠️ Difference</span>'}</div>
       <div class="ledger-wrap"><table class="ledger summary"><tbody>
@@ -926,12 +928,12 @@
         ${x.adjustment ? `<tr><td>Adjustment</td><td class="n">${n(x.adjustment)}</td></tr>` : ''}
         <tr class="tot"><td>Difference</td><td class="n ${ok ? 'in' : 'out'}">${n(x.difference)}</td></tr>
       </tbody></table></div>
-      <div class="hint" style="padding:6px 4px 0">As of today, from the balance sheet. Should be ₹ 0 after the month-end clearance. Visible to association members only.</div>
+      <div class="hint" style="padding:6px 4px 0">As of today, from the balance sheet. Should be ₹ 0 after the month-end clearance (up to ₹ 2 is fine). Visible to association members only.</div>
     </div>`;
   }
 
   // ---------------------------------------------------------------- balance sheet (one month)
-  const amt = n => (n === null || n === undefined ? '' : rupees(n));
+  const amt = n => (n === null || n === undefined ? '' : '₹ ' + Math.round(Number(n)).toLocaleString('en-IN'));   // balance sheet: whole rupees
   async function renderBalance() {
     const r = await api('balance', { tower: expTower, month: balMonth });
     const i = r.months.indexOf(r.month);
