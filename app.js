@@ -23,7 +23,7 @@
   const API_READ = new Set(['me', 'myPayments', 'notices', 'myDues', 'myTasks', 'expenseRequests', 'expenses', 'collections',
     'collectionsHistory', 'balance', 'dues', 'fund', 'buildingTasks', 'buildingLog', 'buildingServices', 'buildingTemplates',
     'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminMembers', 'activity']);
-  const API_NOCLEAR = new Set(['buildingTaskPhoto', 'receipt', 'gateAskNow', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
+  const API_NOCLEAR = new Set(['buildingTaskPhoto', 'noticeImage', 'receipt', 'gateAskNow', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
     'gateCompanies', 'expenseForm', 'requestCode', 'statementStatus']);                     // reads that are not kept - they change nothing
   const API_FRESH_MS = 5e3, API_KEEP_MS = 3 * 864e5;                   // no re-check within 5 s; nothing older than 3 days is shown
   const apiCKey = (action, data) => K('c_') + String(token() || '').slice(-12) + '|' + action + '|' + JSON.stringify(data || {});
@@ -1315,7 +1315,7 @@
       <button class="btn add-btn" id="nNew">➕ New notice</button>
       ${list.length ? list.map(n => `<div class="card">
         <div class="row"><b>${esc(n.title)}</b><span class="chip">${esc(tl(n.tower))}</span></div>
-        <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>
+        <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${noticeImg(n)}
         <div class="muted" style="margin-top:6px">${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</div>
         <div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
           <button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
@@ -1348,6 +1348,9 @@
         <label for="nTitle">Title</label><input id="nTitle" maxlength="80" placeholder="e.g. Water supply stopped on Sunday" value="${esc(n ? n.title : '')}">
         <label for="nText">Message</label><textarea id="nText" maxlength="4000" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
         <div class="hint" id="nCount" style="text-align:right"></div>
+        <label>📷 Picture (optional)</label>
+        <div id="nImgPrev" class="cprev" hidden></div>
+        <label class="btn small secondary" id="nImgPick" style="cursor:pointer;display:inline-block;margin-top:6px">📷 ${n && n.image ? 'Replace the picture' : 'Add a picture'}<input type="file" accept="image/*" id="nImgFile" hidden></label>
         <label for="nLink">🔗 Link to (popup, WhatsApp and a button on the notice)</label>
         <select id="nLink">${NOTICE_PAGES.map(([v, l]) => `<option value="${v}" ${(n ? n.link || '' : '') === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         <label class="check"><input type="checkbox" id="nWa"> 📲 Also send on WhatsApp to the tower group</label>
@@ -1372,9 +1375,27 @@
       $('#nLink').value = k ? 'building-services-' + k : '';
     };
     $('#nText').oninput = () => { nCount(); suggest(); }; $('#nTitle').oninput = suggest; nCount();
+    // picture: new one (shrunk here), or the notice's current one (kept unless removed / replaced)
+    let img = null, dropOld = false;
+    const prev = $('#nImgPrev');
+    const showPrev = (src, label) => {
+      prev.hidden = false;
+      prev.innerHTML = `<img alt="${label}" src="${src}"><button type="button" class="linkbtn" id="nImgX">✕ Remove</button>`;
+      $('#nImgX').onclick = () => { if (img) img = null; else dropOld = true; prev.hidden = true; prev.innerHTML = '';
+        $('#nImgPick').firstChild.textContent = '📷 Add a picture'; };
+    };
+    if (n && n.image) noticeImgData(n.image).then(src => { if (!img && !dropOld) showPrev(src, 'Current picture'); }).catch(() => {});
+    $('#nImgFile').onchange = async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try { img = await shrinkImage(f); } catch (er) { toast(er.message); return; }
+      showPrev(img.preview, 'Picture to post'); $('#nImgPick').firstChild.textContent = '📷 Replace the picture';
+    };
     $('#nSave').onclick = async () => {
       const b = $('#nSave'); $('#err').textContent = '';
       const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, link: $('#nLink').value, whatsapp: $('#nWa').checked };
+      if (img) data.image = { mime: img.mime, data: img.data };
+      else if (dropOld) data.removeImage = true;
       if (n) { data.row = n.row; data.oldTitle = n.title; }
       if (data.whatsapp && !confirm('Also send this notice on WhatsApp now?')) return;
       b.disabled = true;
@@ -1490,9 +1511,30 @@
     });
   }
   const noticeCard = (n, edit) => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
-    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${(n.link && linkLabel(n.link)) || (n.row && edit)
+    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
       ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
         ${n.row && edit ? `<button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button><button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button>` : ''}</div>` : ''}</div>`;
+
+  // notice pictures (2026-12-24): loaded once per visit, shown under the text; tap = full size
+  const noticeImgCache = {};
+  const noticeImg = n => n.image ? `<button class="tphoto" data-nimg="${esc(n.image)}" aria-label="Open the picture"><span class="muted">📷 Loading picture…</span></button>` : '';
+  async function noticeImgData(id) {
+    if (!noticeImgCache[id]) { const p = await api('noticeImage', { id }); noticeImgCache[id] = 'data:' + p.mime + ';base64,' + p.data; }
+    return noticeImgCache[id];
+  }
+  function loadNoticeImgs(root) {
+    (root || document).querySelectorAll('[data-nimg]:not([data-nimgdone])').forEach(async b => {
+      b.dataset.nimgdone = '1';
+      try {
+        const src = await noticeImgData(b.dataset.nimg);
+        b.innerHTML = `<img alt="Notice picture" src="${src}">`;
+        b.onclick = () => { const m = document.createElement('div'); m.className = 'modal';
+          m.innerHTML = `<button class="close" aria-label="Close">×</button><img alt="Notice picture" src="${src}">`;
+          m.onclick = () => m.remove(); document.body.appendChild(m); };
+      } catch (e) { b.innerHTML = '<span class="muted">📷 Picture could not be loaded</span>'; }
+    });
+  }
+  new MutationObserver(() => loadNoticeImgs(view)).observe(view, { childList: true, subtree: true });   // Home, Notices, Admin > Notices
 
   async function renderNotices() {
     const list = await api('notices');
