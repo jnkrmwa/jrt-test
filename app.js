@@ -340,12 +340,8 @@
         + (notices.length > 3 ? '<button class="btn secondary" id="allNotices" style="margin-top:-4px;margin-bottom:12px">See all notices</button>' : '')
         : '<div class="card muted">No notices.</div>'}
       ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
-      <h2>My payments</h2>
-      ${payTable(pay.payments.slice(0, 12), '')}
-      ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
-    if ($('#allPay')) $('#allPay').onclick = () => show('payments');
     if ($('#allNotices')) $('#allNotices').onclick = () => show('notices');
     if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
     [['swyes', 'swapYes', '🙏 Thank you! The task is yours.'], ['swno', 'swapNo', 'OK - they are told']].forEach(([k, op, msg]) =>
