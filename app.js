@@ -317,6 +317,8 @@
     waiting.forEach(x => { reqById[x.id] = x; });
     setBadge('expenses', waiting.length);
     const last = pay.payments[0];
+    const unseen = noticeUnseen(notices);
+    setBadge('notices', unseen.size);
     view.innerHTML = `
       <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
       ${me.name ? `<p class="muted" style="margin-top:-10px">Flat ${esc(me.loginId)}</p>` : ''}
@@ -333,15 +335,18 @@
       ${waiting.length ? `<h2>🔔 Waiting for you (${waiting.length})</h2>
         <div class="card list">${waiting.map(x => reqCard(x, true, true)).join('')}</div>` : ''}
       ${duesCard(dues)}
+      <h2>📢 Latest notices</h2>
+      ${notices.length ? notices.slice(0, 3).map(n => noticeCard(n, false, unseen.has(n))).join('')
+        + (notices.length > 3 ? '<button class="btn secondary" id="allNotices" style="margin-top:-4px;margin-bottom:12px">See all notices</button>' : '')
+        : '<div class="card muted">No notices.</div>'}
       ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
       <h2>My payments</h2>
       ${payTable(pay.payments.slice(0, 12), '')}
       ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
-      <h2>Latest notices</h2>
-      ${notices.length ? notices.slice(0, 3).map(n => noticeCard(n)).join('') : '<div class="card muted">No notices.</div>'}
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+    if ($('#allNotices')) $('#allNotices').onclick = () => show('notices');
     if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
     [['swyes', 'swapYes', '🙏 Thank you! The task is yours.'], ['swno', 'swapNo', 'OK - they are told']].forEach(([k, op, msg]) =>
       view.querySelectorAll('[data-' + k + ']').forEach(b => b.onclick = async () => { b.disabled = true;
@@ -1510,7 +1515,7 @@
       } catch (e) { toast(e.message); d.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
     });
   }
-  const noticeCard = (n, edit) => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
+  const noticeCard = (n, edit, fresh) => `<div class="card${fresh ? ' nnew' : ''}"><div class="row"><b>${fresh ? '<span class="chip ok">🆕 New</span> ' : ''}${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
     <div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(n.text))}</div>${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
       ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
         ${n.row && edit ? `<button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button><button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button>` : ''}</div>` : ''}</div>`;
@@ -1542,8 +1547,22 @@
   }
   new MutationObserver(() => loadNoticeImgs(view)).observe(view, { childList: true, subtree: true });   // Home, Notices, Admin > Notices
 
+  // 🆕 notices not seen yet (2026-12-24: members did not scroll down to them): posted in the last 14 days and after the
+  // last visit to the Notices page (per phone). Home shows a "New" chip + a count on the Notices tab; the Notices page clears it.
+  const NOTICE_NEW_DAYS = 14;
+  function noticeUnseen(list) {
+    const seen = Number(localStorage.getItem(K('noticeSeen')) || 0), cut = Date.now() - NOTICE_NEW_DAYS * 864e5;
+    return new Set(list.filter(n => n.ts > seen && n.ts > cut));
+  }
+  function noticeMarkSeen(list) {
+    const top = Math.max(0, ...list.map(n => n.ts || 0));
+    if (top > Number(localStorage.getItem(K('noticeSeen')) || 0)) localStorage.setItem(K('noticeSeen'), String(top));
+    setBadge('notices', 0);
+  }
+
   async function renderNotices() {
     const list = await api('notices');
+    noticeMarkSeen(list);
     view.innerHTML = `<h1>Notices</h1>${me.canNotice ? '<button class="btn add-btn" id="nNew">➕ New notice</button>' : ''}
       ${list.length ? list.map(n => noticeCard(n, true)).join('') : '<div class="card muted">No notices.</div>'}
       <p class="hint">Notices are removed by themselves after 3 months.</p>`;
