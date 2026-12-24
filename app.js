@@ -1393,7 +1393,6 @@
         <div class="muted" style="margin-top:4px">🗓️ ${esc(schedWhen(x))} · ${esc(tl(x.tower))}${x.whatsappAt ? ' · 📲 WhatsApp ' + esc(x.whatsappAt) : ''}</div>
         ${x.text ? `<div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(x.text))}</div>`
                  : '<div class="err" style="margin-top:6px">No text yet - nothing goes out until it is written.</div>'}
-        ${x.auto ? '<div class="hint" style="margin-top:6px">🤖 Greeting added by the app</div>' : ''}
         ${open ? `<div class="actions">
           <button class="btn small${x.state === 'missing' ? '' : ' secondary'}" data-sedit="${x.row}">✏️ ${x.state === 'missing' ? 'Write it' : 'Edit'}</button>
           ${x.state === 'skipped' ? `<button class="btn small secondary" data-sact="unskip" data-srow="${x.row}">↩️ Don't skip</button>`
