@@ -22,7 +22,7 @@
   // a change is always fresh. Google takes 2-3 s for every call - this hides that wait when moving between pages.
   const API_READ = new Set(['me', 'myPayments', 'notices', 'myDues', 'myTasks', 'expenseRequests', 'expenses', 'collections',
     'collectionsHistory', 'balance', 'dues', 'fund', 'buildingTasks', 'buildingLog', 'buildingServices', 'buildingTemplates',
-    'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminMembers', 'activity']);
+    'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminScheduled', 'adminMembers', 'activity']);
   const API_NOCLEAR = new Set(['buildingTaskPhoto', 'noticeImage', 'receipt', 'gateAskNow', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
     'gateCompanies', 'expenseForm', 'requestCode', 'statementStatus']);                     // reads that are not kept - they change nothing
   const API_FRESH_MS = 5e3, API_KEEP_MS = 3 * 864e5;                   // no re-check within 5 s; nothing older than 3 days is shown
@@ -1019,10 +1019,11 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['scheduled', '🗓️ Scheduled'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     if (adminView === 'dues') return renderAdminDues(sub);
+    if (adminView === 'scheduled') { view.dataset.tower = me.tower; return renderAdminScheduled(sub); }
     if (adminView === 'activity') { view.dataset.tower = me.tower; return renderActivity(sub); }
     if (adminView === 'gate') { view.dataset.tower = me.tower; return renderGateLog(sub); }
     const r = await api('adminMembers', { tower: expTower || me.tower });
@@ -1375,6 +1376,88 @@
     });
   }
 
+  // Admin > 🗓️ Scheduled (admins only): notices that go out later by themselves - the yearly greetings the app adds
+  // (Claude writes them, or the admins when the text is missing) and any the admins add. App notice + popup; WhatsApp only
+  // if a WhatsApp time is set. Greetings added by the app can be skipped, not deleted (they would come back).
+  const SCHED_CHIP = { waiting: '<span class="chip ok">⏳ Waiting</span>', missing: '<span class="chip bad">✍️ Text missing</span>',
+    skipped: '<span class="chip">⏭️ Skipped</span>', posted: '<span class="chip ok">✅ Posted</span>', missed: '<span class="chip warn">⚠️ Missed</span>' };
+  const schedWhen = x => {
+    const d = new Date(x.date + 'T00:00:00');
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + x.noticeAt;
+  };
+  async function renderAdminScheduled(sub) {
+    const r = await api('adminScheduled');
+    const tl = t => ({ T1: 'Tower 1', T2: 'Tower 2', ALL: 'Both towers' }[t] || t);
+    const card = (x, open) => `<div class="card">
+        <div class="row"><b>${esc(x.title)}</b>${SCHED_CHIP[x.state] || ''}</div>
+        <div class="muted" style="margin-top:4px">🗓️ ${esc(schedWhen(x))} · ${esc(tl(x.tower))}${x.whatsappAt ? ' · 📲 WhatsApp ' + esc(x.whatsappAt) : ''}</div>
+        ${x.text ? `<div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(x.text))}</div>`
+                 : '<div class="err" style="margin-top:6px">No text yet - nothing goes out until it is written.</div>'}
+        ${x.auto ? '<div class="hint" style="margin-top:6px">🤖 Greeting added by the app</div>' : ''}
+        ${open ? `<div class="actions">
+          <button class="btn small${x.state === 'missing' ? '' : ' secondary'}" data-sedit="${x.row}">✏️ ${x.state === 'missing' ? 'Write it' : 'Edit'}</button>
+          ${x.state === 'skipped' ? `<button class="btn small secondary" data-sact="unskip" data-srow="${x.row}">↩️ Don't skip</button>`
+            : `<button class="btn small secondary" data-sact="skip" data-srow="${x.row}">⏭️ Skip</button>`}
+          ${x.auto ? '' : `<button class="btn small secondary" data-sact="delete" data-srow="${x.row}">🗑️ Delete</button>`}</div>` : ''}
+      </div>`;
+    view.innerHTML = `
+      <h1>Admin · Scheduled notices</h1>${sub}
+      <div class="hint">These go out by themselves as an app notice with a popup, at the time shown. Greetings are added a month ahead.</div>
+      <button class="btn add-btn" id="sNew">➕ Schedule a notice</button>
+      <h2>Coming up</h2>
+      ${r.open.length ? r.open.map(x => card(x, true)).join('') : '<div class="card muted">Nothing scheduled.</div>'}
+      ${r.done.length ? '<h2>Gone out (last 60 days)</h2>' + r.done.map(x => card(x, false)).join('') : ''}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    const byRow = {};
+    r.open.forEach(x => { byRow[x.row] = x; });
+    $('#sNew').onclick = () => showSchedForm(null);
+    view.querySelectorAll('[data-sedit]').forEach(b => b.onclick = () => showSchedForm(byRow[b.dataset.sedit]));
+    view.querySelectorAll('[data-sact]').forEach(b => b.onclick = async () => {
+      const x = byRow[b.dataset.srow], act = b.dataset.sact;
+      const q = { skip: 'Skip "' + x.title + '"? It will not go out (you can undo this before the day).',
+        delete: 'Delete "' + x.title + '"?' }[act];
+      if (q && !confirm(q)) return;
+      b.disabled = true;
+      try { await api('adminSaveScheduled', { act, row: x.row, oldTitle: x.title });
+        toast({ skip: 'Skipped', unskip: 'It will go out again', delete: 'Deleted' }[act] + ' ✅'); show('admin'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  function showSchedForm(x) {
+    view.dataset.tower = me.tower;
+    const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const opts = [['ALL', 'Both towers'], ['T1', 'Tower 1'], ['T2', 'Tower 2']]
+      .map(([v, l]) => `<option value="${v}" ${(x ? x.tower : 'ALL') === v ? 'selected' : ''}>${l}</option>`).join('');
+    view.innerHTML = `
+      <h1>${x ? (x.state === 'missing' ? 'Write the scheduled notice' : 'Edit scheduled notice') : 'Schedule a notice'}</h1>
+      <div class="card">
+        <label for="sDate">Date</label><input type="date" id="sDate" min="${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}" value="${esc(x ? x.date : tomorrow)}">
+        <label for="sTime">Time (the notice appears in the app with a popup)</label><input type="time" id="sTime" value="${esc(x ? x.noticeAt : '07:00')}">
+        <label for="sTower">For</label><select id="sTower">${opts}</select>
+        <label for="sTitle">Title</label><input id="sTitle" maxlength="80" value="${esc(x ? x.title : '')}">
+        <label for="sText">Message</label><textarea id="sText" maxlength="4000" style="min-height:160px">${esc(x ? x.text : '')}</textarea>
+        <div class="hint">*bold* and _italic_ work, as in WhatsApp.</div>
+        <label class="check"><input type="checkbox" id="sWa" ${x && x.whatsappAt ? 'checked' : ''}> 📲 Also send on WhatsApp to the tower group</label>
+        <div id="sWaBox" ${x && x.whatsappAt ? '' : 'hidden'}><label for="sWaT">WhatsApp time</label><input type="time" id="sWaT" value="${esc(x && x.whatsappAt ? x.whatsappAt : '08:00')}">
+          <div class="hint">${me.mode === 'mock' ? 'MOCK: the WhatsApp copy goes only to the test group.' : 'Sent after the notice is posted.'}</div></div>
+        <button class="btn" id="sSave">${x ? 'Save' : 'Schedule it'}</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="sBack">Cancel</button>`;
+    $('#sWa').onchange = () => { $('#sWaBox').hidden = !$('#sWa').checked; };
+    $('#sBack').onclick = () => show('admin');
+    $('#sSave').onclick = async () => {
+      const b = $('#sSave'); $('#err').textContent = '';
+      const data = { act: 'save', date: $('#sDate').value, time: $('#sTime').value, tower: $('#sTower').value,
+        title: $('#sTitle').value, text: $('#sText').value, whatsappAt: $('#sWa').checked ? $('#sWaT').value : '' };
+      if (x) { data.row = x.row; data.oldTitle = x.title; }
+      b.disabled = true;
+      try { await api('adminSaveScheduled', data); toast((x ? 'Saved' : 'Scheduled') + ' ✅'); adminView = 'scheduled'; show('admin'); }
+      catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+  }
+
   function showNoticeForm(n) {
     const back = tab === 'notices' ? 'notices' : 'admin';      // Association: Notices page; admins: also Admin > Notices
     view.dataset.tower = me.tower;
@@ -1462,6 +1545,7 @@
     ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
   const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
+    if (link === 'admin-scheduled') { adminView = 'scheduled'; return 'admin'; }   // greeting ready / please write popups
     if (/^admin-upi([~/]|$)/.test(String(link || ''))) {     // #admin-upi/<flat>/<type>/<value>: Admin > ➕ UPI info, filled in
       const q = String(link).split(/[~/]/).slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
       upiPrefill = { flat: q[0] || '', type: q[1] || '', value: q[2] || '' };
