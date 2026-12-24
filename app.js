@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
+  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all', upiPrefill = null;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -990,7 +990,7 @@
       .filter(f => f[0] === 'all' || f[2]);
     const shown = r.members.filter(m => memberFilter === 'all' || m.state === memberFilter);
     view.innerHTML = `
-      <h1>Admin · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <div class="row"><h1>Admin · ${towerName(r.tower)}</h1><button class="btn small" id="upiAdd" title="Add a UPI id / name / mobile of a flat to Setup">➕ UPI info</button></div>${sub}${towerSeg(r.tower)}
       <div class="filters">${filters.map(f => `<button class="chip ${f[0] === memberFilter ? 'on' : ''}" data-f="${esc(f[0])}">${f[1]} ${f[2]}</button>`).join('')}</div>
       <input id="mSearch" placeholder="Search flat or name" style="margin-bottom:10px">
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
@@ -1012,6 +1012,46 @@
     const byLogin = {};
     r.members.forEach(m => { byLogin[m.login] = m; });
     view.querySelectorAll('tr[data-login]').forEach(tr => tr.onclick = () => showMember(byLogin[tr.dataset.login]));
+    $('#upiAdd').onclick = () => showUpiAdd({});
+    if (upiPrefill) { const p = upiPrefill; upiPrefill = null; showUpiAdd(p); }
+  }
+
+  // ➕ UPI info (2026-12-24): one new row in Setup > UPI (FlatNo | Type | Value), so the statement run finds the flat of a
+  // payment from a new UPI id. Opened from the admin's "Flat No. Unknown" WhatsApp / popup (filled in) or the button.
+  const UPI_HINT = {
+    'UPI-ID': 'As in the bank statement: "…/PALLA DU/<b>DBSS/prasadpall</b>/…" → <b>prasadpall@dbss</b> (the id part, then the bank code).',
+    'Name': 'The name exactly as in the bank statement, e.g. <b>PALLA DU</b> (at least 5 letters).',
+    'MobileNo': '10-digit mobile number (for UPI ids like 98xxxxxxxx@ybl). It also gets this flat\'s dues WhatsApp reminders.'
+  };
+  function showUpiAdd(p) {
+    const m = document.createElement('div');
+    m.className = 'modal';
+    const type = Object.keys(UPI_HINT).includes(p.type) ? p.type : 'UPI-ID';
+    m.innerHTML = `<div class="sheet" role="dialog" aria-label="Add UPI info">
+      <div class="row"><h2 style="margin:0">➕ UPI info</h2><button class="linkbtn" data-x aria-label="Close" style="font-size:24px">✕</button></div>
+      <div class="hint" style="margin:6px 0 10px">Adds one row to Setup → UPI. The next statement run then finds this flat by itself.</div>
+      <label for="uFlat">Flat No</label><input id="uFlat" placeholder="e.g. 2-401" autocomplete="off" value="${esc(p.flat || '')}">
+      <label for="uType" style="margin-top:10px">Type</label>
+      <select id="uType">${Object.keys(UPI_HINT).map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label for="uVal" style="margin-top:10px">Value</label><input id="uVal" autocomplete="off" value="${esc(p.value || '')}">
+      <div class="hint" id="uHint" style="margin-top:6px"></div>
+      <div class="err" id="uErr"></div>
+      <button class="btn" id="uSave" style="margin-top:10px">Save to Setup</button></div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.onclick = e => { if (e.target === m) close(); };
+    m.querySelector('[data-x]').onclick = close;
+    const hint = () => { m.querySelector('#uHint').innerHTML = UPI_HINT[m.querySelector('#uType').value]; };
+    m.querySelector('#uType').onchange = hint; hint();
+    (p.flat ? m.querySelector('#uVal') : m.querySelector('#uFlat')).focus();
+    m.querySelector('#uSave').onclick = async () => {
+      const b = m.querySelector('#uSave'), err = m.querySelector('#uErr');
+      b.disabled = true; err.textContent = '';
+      try {
+        const r = await api('adminSetupUpi', { flat: m.querySelector('#uFlat').value, type: m.querySelector('#uType').value, value: m.querySelector('#uVal').value });
+        close(); toast(`✅ Saved: ${r.flat} · ${r.type} ${r.value}`);
+      } catch (e) { err.textContent = e.message; b.disabled = false; }
+    };
   }
 
   function showMember(m) {
@@ -1355,6 +1395,12 @@
     ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
   const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
+    if (/^admin-upi(~|$)/.test(String(link || ''))) {        // #admin-upi~<flat>~<type>~<value>: Admin > ➕ UPI info, filled in
+      const q = String(link).split('~').slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+      upiPrefill = { flat: q[0] || '', type: q[1] || '', value: q[2] || '' };
+      adminView = 'members';
+      return 'admin';
+    }
     const p = String(link || '').split('-');
     if (p[0] === 'building' && ['log', 'tasks', 'services'].includes(p[1])) {
       bldSec = p[1];
