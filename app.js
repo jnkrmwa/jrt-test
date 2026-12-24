@@ -1030,7 +1030,7 @@
     m.innerHTML = `<div class="sheet" role="dialog" aria-label="Add UPI info">
       <div class="row"><h2 style="margin:0">➕ UPI info</h2><button class="linkbtn" data-x aria-label="Close" style="font-size:24px">✕</button></div>
       <div class="hint" style="margin:6px 0 10px">Adds one row to Setup → UPI. The next statement run then finds this flat by itself.</div>
-      <label for="uFlat">Flat No</label><input id="uFlat" placeholder="e.g. 2-401" autocomplete="off" value="${esc(p.flat || '')}">
+      <label for="uFlat">Flat No</label><select id="uFlat"><option value="">Loading flats…</option></select>
       <label for="uType" style="margin-top:10px">Type</label>
       <select id="uType">${Object.keys(UPI_HINT).map(t => `<option ${t === type ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <label for="uVal" style="margin-top:10px">Value</label><input id="uVal" autocomplete="off" value="${esc(p.value || '')}">
@@ -1043,7 +1043,11 @@
     m.querySelector('[data-x]').onclick = close;
     const hint = () => { m.querySelector('#uHint').innerHTML = UPI_HINT[m.querySelector('#uType').value]; };
     m.querySelector('#uType').onchange = hint; hint();
-    (p.flat ? m.querySelector('#uVal') : m.querySelector('#uFlat')).focus();
+    const sel = m.querySelector('#uFlat');
+    api('adminSetupUpi', { list: 1 }).then(r => {
+      sel.innerHTML = '<option value="">– choose the flat –</option>' + r.flats.map(f =>
+        `<option value="${esc(f.flat)}" ${f.flat === p.flat ? 'selected' : ''}>${esc(f.flat)}${f.name ? ' · ' + esc(f.name) : ''}</option>`).join('');
+    }).catch(e => { m.querySelector('#uErr').textContent = e.message; });
     m.querySelector('#uSave').onclick = async () => {
       const b = m.querySelector('#uSave'), err = m.querySelector('#uErr');
       b.disabled = true; err.textContent = '';
