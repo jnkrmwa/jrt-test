@@ -1315,7 +1315,7 @@
       <button class="btn add-btn" id="nNew">➕ New notice</button>
       ${list.length ? list.map(n => `<div class="card">
         <div class="row"><b>${esc(n.title)}</b><span class="chip">${esc(tl(n.tower))}</span></div>
-        <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${noticeImg(n)}
+        <div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(n.text))}</div>${noticeImg(n)}
         <div class="muted" style="margin-top:6px">${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</div>
         <div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
           <button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
@@ -1511,10 +1511,16 @@
     });
   }
   const noticeCard = (n, edit) => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
-    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
+    <div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(n.text))}</div>${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
       ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
         ${n.row && edit ? `<button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button><button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button>` : ''}</div>` : ''}</div>`;
 
+  // WhatsApp formatting in notice text (2026-12-24): *bold*, _italic_, ~strike~ - the same text reads right in the app and
+  // in the WhatsApp copy. Applied to already-escaped text; a marker counts only at a word edge (like WhatsApp: 5*3*2 stays)
+  const waFmt = s => s
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1<b>$2</b>')
+    .replace(/(^|[^\w_])_(?=\S)([^_\n]*?\S)_(?![\w_])/g, '$1<i>$2</i>')
+    .replace(/(^|[^\w~])~(?=\S)([^~\n]*?\S)~(?![\w~])/g, '$1<s>$2</s>');
   // notice pictures (2026-12-24): loaded once per visit, shown under the text; tap = full size
   const noticeImgCache = {};
   const noticeImg = n => n.image ? `<button class="tphoto" data-nimg="${esc(n.image)}" aria-label="Open the picture"><span class="muted">📷 Loading picture…</span></button>` : '';
