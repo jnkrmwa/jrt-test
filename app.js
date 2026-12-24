@@ -1019,7 +1019,7 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['scheduled', '🗓️ Scheduled'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
+    const sub = `<div class="seg wrap admseg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['scheduled', '🗓️ Scheduled'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     if (adminView === 'dues') return renderAdminDues(sub);
