@@ -336,13 +336,18 @@
         <div class="card list">${waiting.map(x => reqCard(x, true, true)).join('')}</div>` : ''}
       ${duesCard(dues)}
       <h2>📢 Latest notices</h2>
-      ${notices.length ? notices.slice(0, 3).map(n => noticeCard(n, false, unseen.has(n))).join('')
+      ${notices.length ? notices.slice(0, 3).map(n => noticeCard(n, false, unseen.has(n), true)).join('')
         + (notices.length > 3 ? '<button class="btn secondary" id="allNotices" style="margin-top:-4px;margin-bottom:12px">See all notices</button>' : '')
         : '<div class="card muted">No notices.</div>'}
       ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allNotices')) $('#allNotices').onclick = () => show('notices');
+    view.querySelectorAll('.nshort').forEach(card => {                   // "Read more" only when the text is cut
+      const t = card.querySelector('.ntext'), b = card.querySelector('.nmore');
+      if (t.scrollHeight > t.clientHeight + 2) b.hidden = false;
+      b.onclick = () => { const open = card.classList.toggle('nopen'); b.textContent = open ? 'Show less ▴' : 'Read more ▾'; };
+    });
     if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
     [['swyes', 'swapYes', '🙏 Thank you! The task is yours.'], ['swno', 'swapNo', 'OK - they are told']].forEach(([k, op, msg]) =>
       view.querySelectorAll('[data-' + k + ']').forEach(b => b.onclick = async () => { b.disabled = true;
@@ -1511,8 +1516,9 @@
       } catch (e) { toast(e.message); d.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
     });
   }
-  const noticeCard = (n, edit, fresh) => `<div class="card${fresh ? ' nnew' : ''}"><div class="row"><b>${fresh ? '<span class="chip ok">🆕 New</span> ' : ''}${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
-    <div style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(n.text))}</div>${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
+  // short (Home): first 3 lines + a small picture, "Read more" opens it in place; the Notices page shows it all
+  const noticeCard = (n, edit, fresh, short) => `<div class="card${fresh ? ' nnew' : ''}${short ? ' nshort' : ''}"><div class="row"><b>${fresh ? '<span class="chip ok">🆕 New</span> ' : ''}${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
+    <div class="ntext" style="white-space:pre-wrap;margin-top:6px">${waFmt(esc(n.text))}</div>${short ? '<button class="linkbtn nmore" hidden>Read more ▾</button>' : ''}${noticeImg(n)}${(n.link && linkLabel(n.link)) || (n.row && edit)
       ? `<div class="actions">${n.link && linkLabel(n.link) ? `<button class="btn small" data-nlink="${esc(n.link)}">👉 ${esc(linkLabel(n.link))}</button>` : ''}
         ${n.row && edit ? `<button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button><button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button>` : ''}</div>` : ''}</div>`;
 

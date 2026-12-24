@@ -175,6 +175,9 @@ a.btn { text-decoration: none; text-align: center; }
 .tcard .twho { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .tmodal .task.open { background: #fff; }
 .card.nnew { border-left: 4px solid var(--ok); }
+.nshort:not(.nopen) .ntext { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nshort:not(.nopen) .tphoto img { max-height: 90px; }
+.linkbtn.nmore { display: block; float: none; margin-top: 4px; padding: 0; color: var(--blue); font-size: 15px; font-weight: 600; }
 .tphoto { display: block; border: 0; background: none; padding: 0; margin-top: 6px; cursor: zoom-in; }
 .tphoto img { max-width: 100%; max-height: 200px; border-radius: 8px; display: block; }
 .cprev { margin-top: 8px; display: flex; align-items: flex-end; gap: 8px; }
