@@ -387,11 +387,11 @@
       ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
         <span>${rupees(x.amount)}</span></div>`).join('')}
       ${upiPay(d.total, 'Maintenance ' + (me.flat || '') + ' ' + d.items.map(x => x.month).join(' + '))}${later}</div>`;
-    // Corpus Fund: paid in parts, so the amount can be changed before the UPI app opens
+    // Corpus Fund / Bore: paid in parts, so the amount can be changed before the UPI app opens
     const levy = x => `<div class="card" style="border-left:4px solid var(--warn, #e8a33d)">
       <div class="row"><div><b>${x.label} due</b>${flat}</div><span class="amt out">${rupees(x.left)}</span></div>
       <div class="muted" style="margin-top:4px">Paid ${rupees(x.paid)} of ${rupees(x.due)}</div>
-      ${x.key === 'corpus' ? upiPay(x.left, 'Corpus Fund ' + (me.flat || ''), true) : upiPay(x.left, 'Bore ' + (me.flat || ''))}${later}</div>`;
+      ${upiPay(x.left, (x.key === 'corpus' ? 'Corpus Fund ' : 'Bore ') + (me.flat || ''), true)}${later}</div>`;
     return maint + lv.map(levy).join('');
   }
 
