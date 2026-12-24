@@ -374,7 +374,7 @@
 
   // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
   // one-time levies (owners only, from myDues): Corpus Fund / Bore, shown while something is left
-  const LEVIES = [['corpus', '🏦 Corpus Fund'], ['bore', '🚰 Bore']];
+  const LEVIES = [['corpus', '🏦 Corpus Fund'], ['bore', '🚰 Bore motor amount']];
   const leviesDue = d => LEVIES.filter(([k]) => d && d[k] && d[k].left > 0).map(([k, label]) => Object.assign({ key: k, label }, d[k]));
   function duesCard(d) {
     if (!d || !d.known) return '';
@@ -391,7 +391,7 @@
     const levy = x => `<div class="card" style="border-left:4px solid var(--warn, #e8a33d)">
       <div class="row"><div><b>${x.label} due</b>${flat}</div><span class="amt out">${rupees(x.left)}</span></div>
       <div class="muted" style="margin-top:4px">Paid ${rupees(x.paid)} of ${rupees(x.due)}</div>
-      ${upiPay(x.left, (x.key === 'corpus' ? 'Corpus Fund ' : 'Bore ') + (me.flat || ''), true)}${later}</div>`;
+      ${upiPay(x.left, (x.key === 'corpus' ? 'Corpus Fund ' : 'Bore motor ') + (me.flat || ''), true)}${later}</div>`;
     return maint + lv.map(levy).join('');
   }
 
