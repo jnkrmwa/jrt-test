@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all', upiPrefill = null;
+  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all', upiPrefill = null, apOpen = false;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹ ' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -22,7 +22,7 @@
   // a change is always fresh. Google takes 2-3 s for every call - this hides that wait when moving between pages.
   const API_READ = new Set(['me', 'myPayments', 'notices', 'myDues', 'myTasks', 'expenseRequests', 'expenses', 'collections',
     'collectionsHistory', 'balance', 'dues', 'fund', 'buildingTasks', 'buildingLog', 'buildingServices', 'buildingTemplates',
-    'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminScheduled', 'adminMembers', 'activity']);
+    'buildingActivity', 'gateMine', 'maintNotes', 'adminNotices', 'adminScheduled', 'autoPay', 'adminMembers', 'activity']);
   const API_NOCLEAR = new Set(['buildingTaskPhoto', 'noticeImage', 'receipt', 'gateAskNow', 'gateBoard', 'gateLog', 'gateAskStatus', 'gateCheck', 'gateFlat',
     'gateCompanies', 'expenseForm', 'requestCode', 'statementStatus']);                     // reads that are not kept - they change nothing
   const API_FRESH_MS = 5e3, API_KEEP_MS = 3 * 864e5;                   // no re-check within 5 s; nothing older than 3 days is shown
@@ -221,7 +221,7 @@
     setTimeout(checkGateAsk, 400);                          // a delivery waiting at the gate: its answer screen first
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     $('#tabs [data-tab="dues"]').hidden = !((me.groups || []).includes('Association') && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
-    $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
+    $('#tabs [data-tab="bank"]').hidden = !(me.canUploadStatement || me.canAutoPay);   // Association: only the auto-pay reminders
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
     // LegelIssueFlats (Setup): no Balance sheet / Expenses for this flat (the server refuses them too)
@@ -1158,8 +1158,79 @@
   // ---------------------------------------------------------------- bank page (admins + 'Bank' role only; the server checks it)
   // how far the statement is loaded, is an upload due, the last lines, upload (check first, nothing saved), recent uploads
   const PDF_STATUS = { waiting: '⏳ waiting to be loaded', loaded: '✅ loaded', failed: '❌ could not be opened – please upload again' };
+  // ---------------------------------------------------------------- Bank > 🔁 Auto-pay reminders (2026-12-25)
+  // The salaries / charges paid by the bank's auto pay (set up for 12 months): the next reminder date of each. Admins change
+  // it; the Association and the bank team see it. Every Saturday the bank team is told about the ones whose date has come.
+  const AP_CHIP = { due: '<span class="chip bad">🔴 Renew now</span>', soon: '<span class="chip warn">🟡 Within 30 days</span>',
+    ok: '<span class="chip ok">🟢 Scheduled</span>', none: '<span class="chip">No date yet</span>' };
+  const apNice = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–';
+  async function autoPayCard() {
+    const r = await api('autoPay');
+    const due = r.items.filter(x => x.state === 'due').length, soon = r.items.filter(x => x.state === 'soon').length, none = r.items.filter(x => x.state === 'none').length;
+    const next = r.items.find(x => x.date && x.state !== 'due');
+    return { r, html: `<div class="card">
+      <div class="row"><b>🔁 Auto-pay reminders</b>${due ? `<span class="chip bad">🔴 ${due} to renew</span>` : soon ? `<span class="chip warn">🟡 ${soon} within 30 days</span>` : none ? `<span class="chip">${none} without a date</span>` : '<span class="chip ok">🟢 All scheduled</span>'}</div>
+      <p class="muted" style="margin:6px 0 10px">Salaries and charges paid by the bank's auto pay (set up for 12 months). Every Saturday the bank team is reminded of those whose date has come.${next ? ` Next: <b>${esc(next.name)}</b> on ${esc(apNice(next.date))}.` : ''}</p>
+      <button class="btn small" id="apOpen">${r.canEdit ? '📅 Open and set dates' : '📅 Open'}</button></div>` };
+  }
+  function openAutoPay(r) {
+    document.querySelectorAll('.modal.apmodal').forEach(m => m.remove());
+    const today = r.today, plus12 = () => { const d = new Date(today + 'T12:00:00'); d.setFullYear(d.getFullYear() + 1); return d.toLocaleDateString('en-CA'); };
+    const m = document.createElement('div');
+    m.className = 'modal apmodal';
+    const row = x => `<div class="card" data-ap="${esc(x.id)}" style="margin:8px 0">
+        <div class="row"><b>${esc(x.name)}</b>${AP_CHIP[x.state] || ''}</div>
+        ${r.canEdit ? `<label>Next reminder date</label>
+          <div class="row" style="gap:6px"><input type="date" data-apdate value="${esc(x.date)}" style="flex:1"><button type="button" class="btn small secondary" data-ap12 title="12 months from today">📅 +12 months</button></div>
+          <label>Note (optional)</label><input data-apnote maxlength="300" value="${esc(x.note)}" placeholder="e.g. standing instruction no. / day of the month">
+          <div class="actions"><button class="btn small" data-apsave>Save</button><button class="btn small secondary" data-apdel>🗑️ Remove</button></div>`
+        : `<div style="margin-top:4px">📅 Next reminder: <b>${esc(apNice(x.date))}</b></div>${x.note ? `<div class="muted" style="margin-top:4px">${esc(x.note)}</div>` : ''}`}
+        ${x.updated ? `<div class="hint" style="margin-top:4px">Updated ${esc(x.updated)}${x.by && x.by !== 'app' ? ' · ' + esc(x.by) : ''}</div>` : ''}
+      </div>`;
+    m.innerHTML = `<div class="sheet" role="dialog" aria-label="Auto-pay reminders">
+      <div class="row"><h2 style="margin:0">🔁 Auto-pay reminders</h2><button type="button" class="btn small secondary" data-apclose>✕ Close</button></div>
+      <p class="hint">${r.canEdit ? 'Enter the next reminder date of each payment (when its 12-month auto pay must be renewed).' : 'View only - admins set the dates.'} On Saturdays the bank team gets a WhatsApp and a popup for each payment whose date has come, until a new date is entered.</p>
+      ${r.items.map(row).join('')}
+      ${r.canEdit ? `<div class="card" style="margin:8px 0"><b>➕ Add a payment</b>
+        <input id="apNewName" maxlength="80" placeholder="e.g. Lift AMC" style="margin-top:6px">
+        <div class="row" style="gap:6px;margin-top:6px"><input type="date" id="apNewDate" style="flex:1"><button class="btn small" id="apAdd">Add</button></div></div>` : ''}
+    </div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.onclick = e => { if (e.target === m) close(); };
+    m.querySelector('[data-apclose]').onclick = close;
+    const call = async (data, b, msg) => {
+      b.disabled = true;
+      try { await api('autoPaySave', data); toast(msg); apOpen = true; close(); show('bank'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    };
+    m.querySelectorAll('[data-ap]').forEach(c => {
+      const id = c.dataset.ap, x = r.items.find(i => i.id === id);
+      const b12 = c.querySelector('[data-ap12]'); if (b12) b12.onclick = () => { c.querySelector('[data-apdate]').value = plus12(); };
+      const bs = c.querySelector('[data-apsave]');
+      if (bs) bs.onclick = () => { const d = c.querySelector('[data-apdate]').value;
+        if (!d) return toast('Pick the next reminder date');
+        call({ act: 'save', id, date: d, note: c.querySelector('[data-apnote]').value }, bs, 'Saved ✅'); };
+      const bd = c.querySelector('[data-apdel]');
+      if (bd) bd.onclick = () => { if (confirm('Remove "' + x.name + '" from the reminders?')) call({ act: 'delete', id }, bd, 'Removed'); };
+    });
+    if ($('#apAdd')) $('#apAdd').onclick = () => { const n = $('#apNewName').value.trim();
+      if (!n) return toast('Enter the name of the payment');
+      call({ act: 'add', name: n, date: $('#apNewDate').value }, $('#apAdd'), 'Added ✅'); };
+  }
+  async function bindAutoPay(ap) {
+    $('#apOpen').onclick = () => openAutoPay(ap.r);
+    if (apOpen) { apOpen = false; openAutoPay(ap.r); }
+  }
+
   async function renderBank() {
-    const st = await api('statementStatus');
+    if (!me.canUploadStatement) {                          // Association (not bank team): only the auto-pay reminders, view only
+      const ap = await autoPayCard();
+      view.innerHTML = `<div class="row"><h1>Bank</h1><button class="btn small secondary" id="bRefresh">↻ Refresh</button></div>${ap.html}`;
+      $('#bRefresh').onclick = () => show('bank');
+      return bindAutoPay(ap);
+    }
+    const [st, ap] = await Promise.all([api('statementStatus'), autoPayCard().catch(() => null)]);
     const light = { ok: ['ok', '🟢 Up to date', 'No upload needed yet.'],
       due: ['warn', '🟡 Upload due', 'Please upload a new statement.'],
       overdue: ['bad', '🔴 Upload overdue', 'Please upload a new statement now.'],
@@ -1168,6 +1239,7 @@
     const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
     view.innerHTML = `
       <div class="row"><h1>Bank statement</h1><button class="btn small secondary" id="bRefresh">↻ Refresh</button></div>
+      ${ap ? ap.html : ''}
       <div class="card">
         <div class="row"><div><div class="muted">Loaded up to</div>
           <div class="amt" style="font-size:1.25em">${st.last ? esc(st.last.date) : '–'}</div>
@@ -1217,6 +1289,7 @@
           <td class="c">${u.pdf && !u.from ? '' : u.newRows}</td><td class="n">${u.pdf && !u.from ? '' : rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
     $('#bRefresh').onclick = () => show('bank');
+    if (ap) bindAutoPay(ap);
     if ($('#bBalSave')) $('#bBalSave').onclick = async () => {
       const v = $('#bBal').value.trim();
       if (!v) return toast('Enter the bank balance');
@@ -1544,6 +1617,7 @@
     ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
   const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
+    if (link === 'bank-autopay') { apOpen = true; return 'bank'; }               // Saturday 'auto pay to renew' popup / WhatsApp
     if (link === 'admin-scheduled') { adminView = 'scheduled'; return 'admin'; }   // greeting ready / please write popups
     if (/^admin-upi([~/]|$)/.test(String(link || ''))) {     // #admin-upi/<flat>/<type>/<value>: Admin > ➕ UPI info, filled in
       const q = String(link).split(/[~/]/).slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
@@ -1563,7 +1637,7 @@
   function openLink(link) {
     const t = linkTab(link);
     const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank']
-      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t));
+      .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement || me.canAutoPay) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t));
     return show(ok ? t : 'home');
   }
   document.addEventListener('click', e => {                 // 👉 button on a notice
