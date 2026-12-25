@@ -1171,7 +1171,7 @@
     return { r, html: `<div class="card">
       <div class="row"><b>🔁 Auto-pay reminders</b>${due ? `<span class="chip bad">🔴 ${due} to renew</span>` : soon ? `<span class="chip warn">🟡 ${soon} within 30 days</span>` : none ? `<span class="chip">${none} without a date</span>` : '<span class="chip ok">🟢 All scheduled</span>'}</div>
       <p class="muted" style="margin:6px 0 10px">Salaries and charges paid by the bank's auto pay (set up for 12 months). Every Saturday the bank team is reminded of those whose date has come.${next ? ` Next: <b>${esc(next.name)}</b> on ${esc(apNice(next.date))}.` : ''}</p>
-      <button class="btn small" id="apOpen">${r.canEdit ? '📅 Open and set dates' : '📅 Open'}</button></div>` };
+      <button class="btn small" id="apOpen">${r.canEdit ? '📅 Set dates' : '📅 Open'}</button></div>` };
   }
   function openAutoPay(r) {
     document.querySelectorAll('.modal.apmodal').forEach(m => m.remove());
