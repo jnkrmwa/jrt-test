@@ -1179,11 +1179,11 @@
     const m = document.createElement('div');
     m.className = 'modal apmodal';
     const row = x => `<div class="card" data-ap="${esc(x.id)}" style="margin:8px 0">
-        <div class="row"><b>${esc(x.name)}</b>${AP_CHIP[x.state] || ''}</div>
+        <div class="row"><b>${esc(x.name)}</b><span data-apchip>${AP_CHIP[x.state] || ''}</span></div>
         ${r.canEdit ? `<label>Next reminder date</label>
           <div class="row" style="gap:6px"><input type="date" data-apdate value="${esc(x.date)}" style="flex:1"><button type="button" class="btn small secondary" data-ap12 title="12 months from today">📅 +12 months</button></div>
           <label>Note (optional)</label><input data-apnote maxlength="300" value="${esc(x.note)}" placeholder="e.g. standing instruction no. / day of the month">
-          <div class="actions"><button class="btn small" data-apsave>Save</button><button class="btn small secondary" data-apdel>🗑️ Remove</button></div>`
+          <div class="actions"><button class="btn small" data-apsave disabled>${x.date ? '✅ Saved' : 'Save'}</button><button class="btn small secondary" data-apdel>🗑️ Remove</button></div>`
         : `<div style="margin-top:4px">📅 Next reminder: <b>${esc(apNice(x.date))}</b></div>${x.note ? `<div class="muted" style="margin-top:4px">${esc(x.note)}</div>` : ''}`}
         ${x.updated ? `<div class="hint" style="margin-top:4px">Updated ${esc(x.updated)}${x.by && x.by !== 'app' ? ' · ' + esc(x.by) : ''}</div>` : ''}
       </div>`;
@@ -1204,13 +1204,29 @@
       try { await api('autoPaySave', data); toast(msg); apOpen = true; close(); show('bank'); }
       catch (e) { toast(e.message); b.disabled = false; }
     };
+    // Save is off until the date (or the note) is changed; after saving it shows ✅ Saved and is off again (user 2026-12-25)
+    const apStateOf = d => { if (!d) return 'none'; if (d <= today) return 'due';
+      return (new Date(d + 'T12:00:00') - new Date(today + 'T12:00:00')) / 864e5 <= 30 ? 'soon' : 'ok'; };
     m.querySelectorAll('[data-ap]').forEach(c => {
       const id = c.dataset.ap, x = r.items.find(i => i.id === id);
-      const b12 = c.querySelector('[data-ap12]'); if (b12) b12.onclick = () => { c.querySelector('[data-apdate]').value = plus12(); };
-      const bs = c.querySelector('[data-apsave]');
-      if (bs) bs.onclick = () => { const d = c.querySelector('[data-apdate]').value;
+      const bs = c.querySelector('[data-apsave]'), di = c.querySelector('[data-apdate]'), ni = c.querySelector('[data-apnote]');
+      const dirty = () => { if (!bs) return;
+        const changed = di.value !== (x.date || '') || ni.value.trim() !== (x.note || '').trim();
+        bs.disabled = !changed || !di.value; bs.textContent = changed ? 'Save' : x.date ? '✅ Saved' : 'Save'; };
+      if (di) { di.oninput = dirty; di.onchange = dirty; }
+      if (ni) ni.oninput = dirty;
+      const b12 = c.querySelector('[data-ap12]'); if (b12) b12.onclick = () => { di.value = plus12(); dirty(); };
+      if (bs) bs.onclick = async () => { const d = di.value;
         if (!d) return toast('Pick the next reminder date');
-        call({ act: 'save', id, date: d, note: c.querySelector('[data-apnote]').value }, bs, 'Saved ✅'); };
+        bs.disabled = true; bs.textContent = 'Saving…';
+        try {
+          await api('autoPaySave', { act: 'save', id, date: d, note: ni.value });
+          x.date = d; x.note = ni.value.trim(); x.state = apStateOf(d);
+          c.querySelector('[data-apchip]').innerHTML = AP_CHIP[x.state] || '';
+          bs.textContent = '✅ Saved'; toast(x.name + ' saved ✅');
+          show('bank');                                     // the card behind the popup (the popup stays open)
+        } catch (e) { toast(e.message); dirty(); }
+      };
       const bd = c.querySelector('[data-apdel]');
       if (bd) bd.onclick = () => { if (confirm('Remove "' + x.name + '" from the reminders?')) call({ act: 'delete', id }, bd, 'Removed'); };
     });
