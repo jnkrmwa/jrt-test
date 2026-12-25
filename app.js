@@ -485,6 +485,14 @@
       </div></div>`;
   }
 
+  // expense sheet note: each ' · ' part on its own line ('Entered in app by …' / 'expense approved by …' / the member's note)
+  function expNote(note) {
+    return String(note).split(' · ').map(p => p.trim()).filter(Boolean).map(p =>
+      /^Entered in app by /.test(p) ? `<div class="sub">✍️ ${esc(p)}</div>`
+      : /^expense approved by /.test(p) ? `<div class="sub">✅ ${esc('E' + p.slice(1))}</div>`
+      : `<div class="sub">📝 ${esc(p)}</div>`).join('');
+  }
+
   let expDays = 30;                      // Expenses list: last N days (+30 per "Show older"); waiting-for-transfer ones always shown
   async function renderExpenses() {
     const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
@@ -534,7 +542,7 @@
           <thead><tr><th class="d">Date</th><th>Description</th><th>Paid by</th><th class="n">Amount</th><th class="s" title="Transferred">✓</th></tr></thead>
           <tbody>${shownExp.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
             <td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))}</td>
-            <td>${esc(e.description)}${e.note ? `<div class="sub">📝 ${esc(e.note)}</div>` : ''}</td>
+            <td>${esc(e.description)}${e.note ? expNote(e.note) : ''}</td>
             <td class="who">${esc(e.paidBy)}</td>
             <td class="n">${Math.round(e.amount).toLocaleString('en-IN')}</td>
             <td class="s">${e.transferred ? '<span class="in">✓</span>' : e.initiated ? '<span title="Transfer initiated – waiting for approval">🔄</span>' : '⏳'}</td></tr>`).join('')}
