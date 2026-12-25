@@ -502,20 +502,27 @@
         <div class="card list">${q.pending.map(x => reqCard(x, admin, true)).join('')}</div>` : ''}
       ${q.recent.length ? `<details class="card"><summary><b>${admin ? 'Recent app entries' : 'My entries'}</b> (${q.recent.length})</summary>
         <div class="list">${q.recent.map(x => reqCard(x, admin, false)).join('')}</div></details>` : ''}`;
-    // ⏳ waiting for transfer, grouped by who paid (how much to send each person); the bank team ticks + marks them
+    // ⏳ waiting for transfer, grouped by who paid (how much to send each person) and by step: not started yet /
+    // 🔄 initiated (waiting for the 2nd bank person). Bank team: 1️⃣ Initiated, then 2️⃣ Approved – money sent.
     const byWho = {};
-    r.expenses.filter(e => !e.transferred).forEach(e => { (byWho[e.paidBy || '–'] = byWho[e.paidBy || '–'] || []).push(e); });
+    r.expenses.filter(e => !e.transferred).forEach(e => { const k = (e.initiated ? '1' : '0') + (e.paidBy || '–'); (byWho[k] = byWho[k] || []).push(e); });
     const rs = n => '₹ ' + Math.round(n).toLocaleString('en-IN');
-    const whoList = Object.entries(byWho).map(([who, l]) => ({ who, l: l.sort((a, b) => a.ts - b.ts), total: l.reduce((s, e) => s + e.amount, 0) }))
-      .sort((a, b) => b.total - a.total);
+    const whoList = Object.entries(byWho).map(([k, l]) => ({ who: k.slice(1), init: k[0] === '1', l: l.sort((a, b) => a.ts - b.ts), total: l.reduce((s, e) => s + e.amount, 0),
+      by: [...new Set(l.map(e => e.initiatedBy).filter(Boolean))] }))
+      .sort((a, b) => (b.init - a.init) || (b.total - a.total));
+    const short = d => esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(d) ? d.slice(0, 6) : (d || '–'));
     const waitHtml = !whoList.length ? '' : `<h2>⏳ Waiting for transfer (${r.pendingCount}) · ${rs(r.pendingAmount)}</h2>
-      <div class="card list">${whoList.map((g, gi) => `<div class="item" data-wgrp="${gi}">
+      <div class="card list">${whoList.map((g, gi) => `<div class="item${g.init ? ' winit' : ''}" data-wgrp="${gi}">
         <div class="row"><b>👤 ${esc(g.who)}</b><span class="wtotal">${rs(g.total)}</span></div>
-        <div class="muted" style="font-size:13px">${g.l.length} expense${g.l.length > 1 ? 's' : ''} · send <b>${rs(g.total)}</b> in one transfer</div>
-        ${g.l.map(e => `<label class="${r.canMark ? 'check' : ''} wline">${r.canMark ? `<input type="checkbox" checked data-wrow="${e.row}">` : '•'}
-          <span>${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))} · ${esc(e.description)}</span><span class="wamt">${rs(e.amount)}</span></label>`).join('')}
-        ${r.canMark ? `<div class="actions"><button class="btn small" data-wmark="${gi}">✅ Mark transferred</button></div>` : ''}</div>`).join('')}</div>
-      ${r.canMark ? '<div class="hint" style="padding:0 4px 10px">After sending the money, tick what you sent and tap ✅ Mark transferred. The member gets a message to check their bank account.</div>' : ''}`;
+        <div class="muted" style="font-size:13px">${g.init ? `🔄 <b>Transfer initiated</b>${g.by.length ? ' by ' + esc(g.by.join(', ')) : ''} – waiting for approval`
+          : `${g.l.length} expense${g.l.length > 1 ? 's' : ''} · send <b>${rs(g.total)}</b> in one transfer`}</div>
+        ${g.l.map(e => `<label class="${r.canMark && !g.init ? 'check' : ''} wline">${r.canMark && !g.init ? `<input type="checkbox" checked data-wrow="${e.row}">` : (g.init ? '🔄' : '•')}
+          <span>${short(e.date)} · ${esc(e.description)}</span><span class="wamt">${rs(e.amount)}</span></label>`).join('')}
+        ${r.canMark ? `<div class="wsteps">
+          <label class="check wstep"><input type="checkbox" data-winit="${gi}"${g.init ? ' checked' : ''}> 1️⃣ Initiated <span class="muted">(sent for approval)</span></label>
+          <label class="check wstep${g.init ? '' : ' off'}"><input type="checkbox" data-wmark="${gi}"${g.init ? '' : ' disabled'}> 2️⃣ Approved – money sent</label>
+        </div>` : ''}</div>`).join('')}</div>
+      ${r.canMark ? '<div class="hint" style="padding:0 4px 10px">1️⃣ After starting the transfer in online banking, tick the expenses and tick <b>Initiated</b> – the member and the bank group get a message. 2️⃣ The second bank person approves it in online banking and ticks <b>Approved – money sent</b> – the member gets a message to check their bank account.</div>' : ''}`;
     view.innerHTML = `
       <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
       ${me.canAddExpense && ownTower ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
@@ -530,33 +537,52 @@
             <td>${esc(e.description)}${e.note ? `<div class="sub">📝 ${esc(e.note)}</div>` : ''}</td>
             <td class="who">${esc(e.paidBy)}</td>
             <td class="n">${Math.round(e.amount).toLocaleString('en-IN')}</td>
-            <td class="s">${e.transferred ? '<span class="in">✓</span>' : '⏳'}</td></tr>`).join('')}
+            <td class="s">${e.transferred ? '<span class="in">✓</span>' : e.initiated ? '<span title="Transfer initiated – waiting for approval">🔄</span>' : '⏳'}</td></tr>`).join('')}
           </tbody>
           ${r.pendingCount ? `<tfoot><tr><td class="d"></td><td colspan="2">⏳ Waiting for transfer (${r.pendingCount})</td>
             <td class="n">${Math.round(r.pendingAmount).toLocaleString('en-IN')}</td><td></td></tr></tfoot>` : ''}
         </table></div>
         ${olderCount ? `<button class="btn secondary" id="expOlder" style="margin-top:10px">⬇ Show older (30 more days) · ${olderCount} older</button>` : ''}
-        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · ⏳ = waiting for transfer (always shown, even if older)</div>
+        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · 🔄 = transfer initiated, waiting for bank approval · ⏳ = waiting for transfer (always shown, even if older)</div>
       </div>` : '<div class="card muted">No expenses.</div>'}`;
     if ($('#expOlder')) $('#expOlder').onclick = () => { const y = window.scrollY; expDays += 30; show('expenses').then(() => window.scrollTo(0, y)); };
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
     if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
     const byRow = {};
     r.expenses.forEach(e => { byRow[e.row] = e; });
-    view.querySelectorAll('[data-wmark]').forEach(b => b.onclick = async () => {
-      const g = whoList[b.dataset.wmark];
-      const picked = [...b.closest('.item').querySelectorAll('[data-wrow]:checked')].map(x => byRow[x.dataset.wrow]);
-      if (!picked.length) { toast('Tick the expenses you transferred.'); return; }
-      const total = picked.reduce((s, e) => s + e.amount, 0);
-      if (!confirm('Mark as transferred to ' + g.who + '?\n\n' + picked.map(e => '• ' + e.description + ' – ' + rs(e.amount)).join('\n') +
-        '\n\nTotal ' + rs(total) + '\n\n' + g.who + ' gets a message to check their bank account.')) return;
+    const sendItems = l => l.map(e => ({ row: e.row, description: e.description, amount: e.amount }));
+    // 1️⃣ Initiated (untick before step 2 = undo)
+    view.querySelectorAll('[data-winit]').forEach(b => b.onchange = async () => {
+      const g = whoList[b.dataset.winit];
+      const picked = g.init ? g.l : [...b.closest('.item').querySelectorAll('[data-wrow]:checked')].map(x => byRow[x.dataset.wrow]);
+      const total = picked.reduce((s, e) => s + e.amount, 0), list = picked.map(e => '• ' + e.description + ' – ' + rs(e.amount)).join('\n');
+      if (!g.init && !picked.length) { b.checked = false; toast('Tick the expenses in this transfer.'); return; }
+      const ok = g.init
+        ? confirm('Undo "Initiated" for ' + g.who + '?\n\n' + list + '\n\nOnly if the transfer was NOT started. Nobody gets a message.')
+        : confirm('Transfer initiated to ' + g.who + '?\n\n' + list + '\n\nTotal ' + rs(total) +
+            '\n\n' + g.who + ' gets a message that the transfer has started, and the bank group is asked to approve it.');
+      if (!ok) { b.checked = g.init; return; }
       b.disabled = true;
       try {
-        const x = await api('expenseMarkTransferred', { tower: r.tower, items: picked.map(e => ({ row: e.row, description: e.description, amount: e.amount })) });
-        toast(x.marked ? 'Marked transferred ✅' + (x.informed.length ? ' · Told: ' + x.informed.join(', ') : '') : 'Already marked');
+        const x = await api('expenseInitiate', { tower: r.tower, undo: g.init, items: sendItems(picked) });
+        toast(!x.done ? 'Already done' : g.init ? 'Initiated undone' : '🔄 Initiated · bank group asked to approve' + (x.informed.length ? ' · Told: ' + x.informed.join(', ') : ''));
+        if (x.notFound && x.notFound.length) alert('Initiated 🔄 but could not find who to tell (please inform them yourself):\n\n' + x.notFound.join('\n'));
+        show('expenses');
+      } catch (e) { toast(e.message); b.checked = g.init; b.disabled = false; }
+    });
+    // 2️⃣ Approved – money sent: every expense of this initiated transfer
+    view.querySelectorAll('[data-wmark]').forEach(b => b.onchange = async () => {
+      const g = whoList[b.dataset.wmark], picked = g.l;
+      const total = picked.reduce((s, e) => s + e.amount, 0);
+      if (!confirm('Approved – money sent to ' + g.who + '?\n\n' + picked.map(e => '• ' + e.description + ' – ' + rs(e.amount)).join('\n') +
+        '\n\nTotal ' + rs(total) + '\n\nTick this only after the transfer is approved in online banking. ' + g.who + ' gets a message to check their bank account.')) { b.checked = false; return; }
+      b.disabled = true;
+      try {
+        const x = await api('expenseMarkTransferred', { tower: r.tower, items: sendItems(picked) });
+        toast(x.marked ? 'Money sent ✅' + (x.informed.length ? ' · Told: ' + x.informed.join(', ') : '') : 'Already marked');
         if (x.notFound && x.notFound.length) alert('Marked ✅ but could not find who to tell (please inform them yourself):\n\n' + x.notFound.join('\n'));
         show('expenses');
-      } catch (e) { toast(e.message); b.disabled = false; }
+      } catch (e) { toast(e.message); b.checked = false; b.disabled = false; }
     });
     bindRequestButtons(() => show('expenses'));
   }

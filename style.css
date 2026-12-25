@@ -302,3 +302,8 @@ table.ledger.stmt .d { width: auto; }
 .askbtns .c.gate { background: #fff; color: #374151; border: 2px solid #9ca3af; font-size: 30px; }
 .askbtns .c.yes { background: #16a34a; color: #fff; border: 2px solid #15803d; }
 .askbtns button:disabled { opacity: .5; }
+/* Expenses > Waiting for transfer: 1️⃣ Initiated / 2️⃣ Approved – money sent (2026-12-25) */
+.wsteps { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #d0d7de; }
+.wstep { font-weight: 600; }
+.wstep.off { opacity: .45; }
+.item.winit { background: #fff8e6; }
