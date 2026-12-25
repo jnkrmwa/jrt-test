@@ -530,7 +530,7 @@
           <label class="check wstep"><input type="checkbox" data-winit="${gi}"${g.init ? ' checked' : ''}> 1️⃣ Initiated <span class="muted">(sent for approval)</span></label>
           <label class="check wstep${g.init ? '' : ' off'}"><input type="checkbox" data-wmark="${gi}"${g.init ? '' : ' disabled'}> 2️⃣ Approved – money sent</label>
         </div>` : ''}</div>`).join('')}</div>
-      ${r.canMark ? '<div class="hint" style="padding:0 4px 10px"><div>1️⃣ After starting the transfer in online banking, tick the expenses and tick <b>Initiated</b> – the member and the bank group get a message.</div><div style="margin-top:4px">2️⃣ The second bank person approves it in online banking and ticks <b>Approved – money sent</b> – the member gets a message to check their bank account.</div></div>' : ''}`;
+      ${r.canMark ? '<div class="hint" style="padding:0 4px 10px"><div>1️⃣ After starting the transfer in online banking, tick the expenses and tick <b>Initiated</b> – the member and the bank group get a message.</div><div style="margin-top:4px">2️⃣ Once it is approved in online banking, tick <b>Approved – money sent</b> – the member gets a message to check their bank account.</div></div>' : ''}`;
     view.innerHTML = `
       <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
       ${me.canAddExpense && ownTower ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
