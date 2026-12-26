@@ -1993,7 +1993,7 @@
   }
   function bindBldTop() {
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
-    view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; show('building'); });
+    view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; storeSort = false; show('building'); });
   }
 
   // random-pick task: marks who had a turn in this round (still selectable)
@@ -2534,24 +2534,41 @@
     t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 5000);
     $('#stUndo').onclick = () => { t.hidden = true; storeStep(r, i, el, -d, true); };
   }
+  let storeSort = false;                                                    // ↕️ Reorder mode: ▲ ▼ in place of − / +
   async function renderBuildingStore(tower) {
     const r = await api('buildingStore', { tower });
+    if (!r.canManage) storeSort = false;
     const low = r.items.filter(i => i.low);
     // one line per item; the note (Edit) shows small under it. Tap the name: Edit (managers)
     const card = i => `<div class="item" data-st="${esc(i.id)}">
-        <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeBar(i, r.canManage)}</div>
+        <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeSort
+          ? `<span class="stbar"></span><button class="stbtn" data-mv="-1" aria-label="Move up">▲</button><button class="stbtn" data-mv="1" aria-label="Move down">▼</button>`
+          : storeBar(i, r.canManage)}</div>
         <div class="muted" style="font-size:12px;margin-top:2px">${i.notes ? esc(i.notes) + ' · ' : ''}<span data-supd>🕒 ${esc(i.updated || '–')}</span></div></div>`;
     view.innerHTML = bldTop(tower) + `
-      ${r.canManage ? '<button class="btn add-btn" id="stAdd">➕ Add an item</button>' : ''}
+      ${r.canManage ? `<div class="row" style="gap:8px;margin-bottom:12px">${storeSort ? '<span class="muted">Move items with ▲ ▼, then tap Done.</span><button class="btn small" id="stSort">✅ Done</button>'
+        : `<button class="btn add-btn" id="stAdd" style="margin:0;flex:1">➕ Add an item</button>${r.items.length > 1 ? '<button class="btn small secondary" id="stSort">↕️ Reorder</button>' : ''}`}</div>` : ''}
       ${low.length ? `<div class="card" style="border-left:4px solid var(--bad)"><b>⚠️ Running low</b><div style="margin-top:4px">${low.map(i => `${esc(i.icon)} ${esc(i.name)}: <b>${i.qty}</b>`).join(' · ')}</div></div>` : ''}
       ${r.items.length ? `<div class="card list">${r.items.map(card).join('')}</div>` :
         `<div class="card muted">Nothing in the store room list yet.${r.canManage ? ' Add corridor bulbs, brooms, chairs… with how many there are.' : ''}</div>`}
       <p class="hint">${r.canManage ? 'Tap − when one is used, + when one is added. Tap a name to edit it or add a note. When a count falls to its alert level, the committee gets a popup and a WhatsApp.' : 'What the building has in the store room. The committee keeps the counts up to date.'}</p>`;
     bindBldTop();
     if ($('#stAdd')) $('#stAdd').onclick = () => showStoreForm(r, null);
+    if ($('#stSort')) $('#stSort').onclick = async () => {
+      if (!storeSort) { storeSort = true; return show('building'); }
+      const b = $('#stSort'); b.disabled = true;
+      const ids = [...view.querySelectorAll('[data-st]')].map(el => el.dataset.st);
+      try { if (ids.join() !== r.items.map(i => i.id).join()) await api('buildingStoreOrder', { tower: r.tower, ids }); storeSort = false; toast('Order saved ✅'); show('building'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    };
+    view.querySelectorAll('[data-mv]').forEach(b => b.onclick = e => {   // moves the line on screen; Done saves the order
+      e.stopPropagation();
+      const el = b.closest('[data-st]'), to = Number(b.dataset.mv) < 0 ? el.previousElementSibling : el.nextElementSibling;
+      if (to) { if (Number(b.dataset.mv) < 0) el.parentNode.insertBefore(el, to); else el.parentNode.insertBefore(to, el); }
+    });
     view.querySelectorAll('[data-st]').forEach(el => {
       const i = r.items.find(x => x.id === el.dataset.st);
-      if (r.canManage) el.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
+      if (r.canManage && !storeSort) el.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
       el.querySelectorAll('[data-step]').forEach(b => b.onclick = e => { e.stopPropagation(); storeStep(r, i, el, Number(b.dataset.step)); });
     });
   }
