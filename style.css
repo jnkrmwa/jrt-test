@@ -137,6 +137,7 @@ label.check input { width: 20px; height: 20px; flex: none; }
 main { padding-bottom: calc(var(--tabs-h, 64px) + 24px); }
 /* gate */
 .seg.wrap { flex-wrap: wrap; }
+.seg.bseg button { padding: 8px 2px; font-size: 14px; }   /* Building: 4 sections in one row */
 .seg.wrap button { flex: 1 1 30%; font-size: 14px; }
 .seg.admseg button { white-space: nowrap; padding: 8px 4px; }   /* Admin: 6 sections in 2 rows of 3 */
 .gate-big { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 14px 0; }

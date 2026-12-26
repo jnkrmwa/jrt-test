@@ -1663,7 +1663,7 @@
     painter: /paint/i, ac: /\bac\b|a\.c\.|fridge|refrigerator/i, ro: /\bro\b|purifier/i, pest: /pest|termite|cockroach/i,
     cleaning: /clean/i, mason: /mason|tile/i, gas: /gas stove|cylinder/i, internet: /internet|wifi|wi-fi|cable tv/i };
   const NOTICE_PAGES = [['', 'None (just the notice)'], ['home', '💳 Pay maintenance'], ['expenses', '🧾 Expenses'],
-    ['balance', '📒 Balance sheet'], ['gate', '🚪 Gate'], ['building-log', '📓 Building log'], ['building-tasks', '✅ Building tasks'],
+    ['balance', '📒 Balance sheet'], ['gate', '🚪 Gate'], ['building-log', '📓 Building log'], ['building-tasks', '✅ Building tasks'], ['building-store', '🗃️ Store room'],
     ['building-services', '📞 Services – all']].concat(Object.entries(SVC_TYPES).map(([k, l]) => ['building-services-' + k, '📞 Services – ' + l]));
   const linkLabel = v => (NOTICE_PAGES.find(p => p[0] === v) || [, ''])[1];
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
@@ -1676,7 +1676,7 @@
       return 'admin';
     }
     const p = String(link || '').split('-');
-    if (p[0] === 'building' && ['log', 'tasks', 'services'].includes(p[1])) {
+    if (p[0] === 'building' && ['log', 'tasks', 'services', 'store'].includes(p[1])) {
       bldSec = p[1];
       if (p[1] === 'services') { svcCat = SVC_TYPES[p[2]] ? p[2] : ''; svcQ = ''; }
       return 'building';
@@ -1983,10 +1983,11 @@
   const bldLaneShut = new Set();
   const bldPhotoCache = {};                                                // task photos already loaded: {comment id: data url}                                           // person lanes folded on the Tasks page
   function bldTop(tower) {
-    return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg" style="margin-bottom:12px">
+    return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg bseg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
       <button class="${bldSec === 'tasks' ? 'on' : ''}" data-bsec="tasks">✅ Tasks</button>
-      <button class="${bldSec === 'services' ? 'on' : ''}" data-bsec="services">📞 Services</button></div>`;
+      <button class="${bldSec === 'services' ? 'on' : ''}" data-bsec="services">📞 Services</button>
+      <button class="${bldSec === 'store' ? 'on' : ''}" data-bsec="store">🗃️ Store room</button></div>`;
   }
   function bindBldTop() {
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
@@ -2441,9 +2442,21 @@
       ${t.canClaim ? `<label for="dM">💰 Amount spent (optional)</label><input id="dM" inputmode="decimal" placeholder="₹ - if you paid, the expense form opens next">` : ''}
       <div id="dKbox"><label for="dK">As</label><select id="dK">${[['service', '🔧 Service'], ['repair', '🛠️ Repair'], ['cleaning', '🧽 Cleaning'], ['inspection', '🔍 Inspection'], ['diesel', '⛽ Diesel'], ['battery', '🔋 Battery change'], ['note', '📝 Note']]
         .map(([v, l]) => `<option value="${v}" ${v === kind ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${(r.store || []).length ? `<div id="dStore"></div>` : ''}
       <div class="err" id="dErr"></div>
       <div class="actions"><button class="btn" id="dSave">✅ Done</button><button class="btn secondary" id="dBack">Cancel</button></div></div>`;
-    const kbox = () => { $('#dKbox').hidden = !$('#dA').value; };
+    // 🗃️ store room things used for it: the items linked to the task's item first, the rest folded (managers only - r.store)
+    const used = {};
+    const storeBox = () => {
+      const el = $('#dStore'); if (!el) return;
+      const rel = r.store.filter(i => i.assetId && i.assetId === $('#dA').value), rest = r.store.filter(i => !rel.includes(i));
+      const inp = i => `<div class="row" style="gap:6px;margin-top:4px"><span style="flex:1">${esc(i.icon)} ${esc(i.name)} <span class="muted" style="font-size:12px">(${i.qty} in stock)</span></span>
+        <input type="number" min="0" max="${i.qty}" data-su="${esc(i.id)}" value="${used[i.id] || ''}" placeholder="0" style="width:70px"></div>`;
+      el.innerHTML = `<label>🗃️ Used from the store room</label>${rel.map(inp).join('')}
+        ${rest.length ? `<details ${rel.length ? '' : 'open'} style="margin-top:4px"><summary class="muted">${rel.length ? 'Other things' : 'Choose what was used (optional)'}</summary>${rest.map(inp).join('')}</details>` : ''}`;
+      el.querySelectorAll('[data-su]').forEach(x => x.oninput = () => { used[x.dataset.su] = x.value; });
+    };
+    const kbox = () => { $('#dKbox').hidden = !$('#dA').value; storeBox(); };
     kbox(); $('#dA').onchange = kbox;
     $('#dBack').onclick = () => show('building');
     $('#dSave').onclick = async () => {
@@ -2451,7 +2464,10 @@
       const a = r.assets.find(o => o.id === $('#dA').value);
       const amt = $('#dM') ? Number(String($('#dM').value).replace(/[₹,\s]/g, '')) : 0;
       if ($('#dM') && $('#dM').value.trim() && !(amt > 0)) { $('#dErr').textContent = 'Check the amount, or leave it empty.'; b.disabled = false; return; }
-      try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '' });
+      const storeUse = Object.entries(used).map(([id, n]) => ({ id, n: Math.round(Number(n) || 0) })).filter(u => u.n > 0);
+      const over = storeUse.find(u => { const i = r.store.find(o => o.id === u.id); return i && u.n > i.qty; });
+      if (over) { $('#dErr').textContent = 'More than in stock: ' + r.store.find(o => o.id === over.id).name; b.disabled = false; return; }
+      try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '', storeUse });
         toast(a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅');
         if (amt > 0) return claimTask(r, t, amt, $('#dN').value);
         show('building');
@@ -2467,6 +2483,83 @@
       label: '📎 ' + (c.text ? '“' + c.text.slice(0, 40) + (c.text.length > 40 ? '…' : '') + '”' : 'Photo ' + (i + 1)) + ' · ' + (c.by ? c.by.login : '') + ' · ' + c.when }));
     showAddExpense(r.tower, null, { iso: isoToday(), amount: amount || '', description: String(t.title).slice(0, 150), note: String(note || '').slice(0, 200),
                                     taskId: t.id, taskTitle: t.title, photos });
+  }
+
+  // ---- Building: 🗃️ Store room (2026-12-26) - counts of bulbs, brooms, chairs…; managers change them, all see them
+  let storeOpen = '';
+  const STORE_SUGGEST = [['💡', 'Corridor bulb', /corridor/i], ['🧹', 'Broom', null], ['🧽', 'Mop', null], ['🧴', 'Phenyl / floor cleaner', null],
+    ['🗑️', 'Garbage bags', null], ['🪑', 'Chairs', null], ['🪵', 'Tables', null], ['🔦', 'Torch / emergency light', null]];
+  async function renderBuildingStore(tower) {
+    const r = await api('buildingStore', { tower });
+    const low = r.items.filter(i => i.low);
+    const card = i => {
+      const open = storeOpen === i.id, log = r.log.filter(e => e.itemId === i.id), asset = r.assets.find(a => a.id === i.assetId);
+      return `<div class="item svc${open ? ' open' : ''}" data-st="${esc(i.id)}">
+        <div class="shead"><div class="row"><b>${esc(i.icon)} ${esc(i.name)}</b>
+          <span><b style="font-size:18px">${i.qty}</b>${i.low ? ' <span class="chip bad">⚠️ Low</span>' : ''} <span class="bcaret">${open ? '▴' : '▾'}</span></span></div>
+          <div class="muted" style="font-size:13px">${i.alert ? 'Alert at ' + i.alert : 'Count only'}${asset ? ' · ' + esc(asset.icon) + ' ' + esc(asset.name) : ''}${i.updated ? ' · updated ' + esc(i.updated) : ''}</div></div>
+        ${open ? `<div class="bbody">
+          ${i.notes ? `<div style="white-space:pre-wrap;margin-bottom:6px">${esc(i.notes)}</div>` : ''}
+          ${r.canManage ? `<div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
+            <input type="number" min="1" value="1" data-sn style="width:70px">
+            <button class="btn small" data-sop="use">➖ Used</button><button class="btn small secondary" data-sop="add">➕ Added</button>
+            <button class="btn small secondary" data-sop="count" title="Set the number after counting">🔢 Count</button></div>
+            <input data-snote maxlength="200" placeholder="Note (optional) - e.g. 3rd floor lift side" style="margin-top:6px">` : ''}
+          <div style="margin-top:8px">${log.length ? log.slice(0, 15).map(e => `<div class="tcomment"><b>${e.change.startsWith('-') ? '➖ ' + e.change.slice(1) + ' used' : e.change.startsWith('+') ? '➕ ' + e.change.slice(1) + ' added' : '🔢 counted ' + e.change.slice(1)}</b>
+            → ${e.qty} <span class="muted" style="font-size:12px">· ${esc(e.by)} · ${esc(e.when)}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ''}</div>`).join('') : '<span class="muted">No changes yet</span>'}</div>
+          ${r.canManage ? `<div class="actions" style="margin-top:8px"><button class="btn small secondary" data-sedit>✏️ Edit</button><button class="btn small secondary" data-srm>🗑️ Remove</button></div>` : ''}
+        </div>` : ''}</div>`;
+    };
+    view.innerHTML = bldTop(tower) + `
+      ${r.canManage ? '<button class="btn add-btn" id="stAdd">➕ Add an item</button>' : ''}
+      ${low.length ? `<div class="card" style="border-left:4px solid var(--bad)"><b>⚠️ Running low</b><div style="margin-top:4px">${low.map(i => `${esc(i.icon)} ${esc(i.name)}: <b>${i.qty}</b>`).join(' · ')}</div></div>` : ''}
+      ${r.items.length ? `<div class="card list">${r.items.map(card).join('')}</div>` :
+        `<div class="card muted">Nothing in the store room list yet.${r.canManage ? ' Add corridor bulbs, brooms, chairs… with how many there are.' : ''}</div>`}
+      <p class="hint">${r.canManage ? 'Tap an item to mark some used or added, or to correct the count. When a count falls to its alert level, the committee gets a popup and a WhatsApp.' : 'What the building has in the store room. The committee keeps the counts up to date.'}</p>`;
+    bindBldTop();
+    if ($('#stAdd')) $('#stAdd').onclick = () => showStoreForm(r, null);
+    view.querySelectorAll('[data-st]').forEach(el => {
+      const i = r.items.find(x => x.id === el.dataset.st);
+      el.querySelector('.shead').onclick = () => { storeOpen = storeOpen === i.id ? '' : i.id; show('building'); };
+      el.querySelectorAll('[data-sop]').forEach(b => b.onclick = async () => {
+        const n = Number(el.querySelector('[data-sn]').value), op = b.dataset.sop;
+        if (!(n >= (op === 'count' ? 0 : 1))) return toast('Enter the number');
+        b.disabled = true;
+        try { const x = await api('buildingStoreMove', { id: i.id, op, n, note: el.querySelector('[data-snote]').value });
+          toast(i.name + ': ' + x.qty + ' now ✅'); show('building'); } catch (e) { toast(e.message); b.disabled = false; }
+      });
+      if (el.querySelector('[data-sedit]')) el.querySelector('[data-sedit]').onclick = () => showStoreForm(r, i);
+      if (el.querySelector('[data-srm]')) el.querySelector('[data-srm]').onclick = async () => {
+        if (!confirm('Remove ' + i.name + ' from the store room list?')) return;
+        try { await api('buildingStoreMove', { id: i.id, op: 'remove' }); storeOpen = ''; toast('Removed'); show('building'); } catch (e) { toast(e.message); } };
+    });
+  }
+  function showStoreForm(r, i) {
+    const have = r.items.map(x => x.name.toLowerCase()), sugg = i ? [] : STORE_SUGGEST.filter(s => !have.includes(s[1].toLowerCase()));
+    view.innerHTML = `<h1>${i ? 'Edit item' : '➕ Add to the store room'} · ${towerName(r.tower)}</h1><div class="card">
+      ${sugg.length ? `<div class="filters" style="margin:0 0 6px">${sugg.map((s, k) => `<button type="button" class="chip" data-sg="${k}">${s[0]} ${esc(s[1])}</button>`).join('')}</div>` : ''}
+      <div class="row" style="gap:6px"><div style="width:70px"><label for="oI">Icon</label><input id="oI" maxlength="4" value="${esc(i ? i.icon : '📦')}"></div>
+        <div style="flex:1"><label for="oN">Item</label><input id="oN" maxlength="60" value="${esc(i ? i.name : '')}" placeholder="e.g. Corridor bulb"></div></div>
+      ${i ? '' : `<label for="oQ">How many are there now</label><input id="oQ" type="number" min="0" value="0">`}
+      <label for="oL">⚠️ Alert when only this many are left (optional)</label><input id="oL" type="number" min="0" value="${i && i.alert != null ? i.alert : ''}" placeholder="empty = no alert (e.g. chairs, tables)">
+      <label for="oA">Related to (optional - its tasks ask how many were used)</label><select id="oA"><option value="">–</option>${r.assets.map(a =>
+        `<option value="${esc(a.id)}" ${i && i.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
+      <label for="oT">Notes (optional)</label><input id="oT" maxlength="300" value="${esc(i ? i.notes : '')}" placeholder="e.g. 9W LED, B22 cap · kept in the meter room">
+      <div class="err" id="oErr"></div>
+      <div class="actions"><button class="btn" id="oSave">${i ? 'Save' : 'Add'}</button><button class="btn secondary" id="oBack">Cancel</button></div></div>`;
+    view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => {
+      const s = sugg[Number(b.dataset.sg)];
+      $('#oI').value = s[0]; $('#oN').value = s[1];
+      if (s[2]) { const a = r.assets.find(x => s[2].test(x.name)); if (a) $('#oA').value = a.id; }
+    });
+    $('#oBack').onclick = () => show('building');
+    $('#oSave').onclick = async () => {
+      const b = $('#oSave'); b.disabled = true;
+      try { const x = await api('buildingStoreSave', { id: i ? i.id : '', tower: r.tower, icon: $('#oI').value, name: $('#oN').value,
+                                                     qty: $('#oQ') ? $('#oQ').value : '', alert: $('#oL').value, assetId: $('#oA').value, notes: $('#oT').value });
+        storeOpen = x.id; toast(i ? 'Saved ✅' : 'Added ✅'); show('building');
+      } catch (e) { $('#oErr').textContent = e.message; b.disabled = false; }
+    };
   }
 
   // ---- Building step 3: Services (one directory for both towers) + reviews
@@ -2577,6 +2670,7 @@
     const tower = expTower || me.tower;
     if (bldSec === 'tasks') return renderBuildingTasks(tower);
     if (bldSec === 'services') return renderBuildingServices(tower);
+    if (bldSec === 'store') return renderBuildingStore(tower);
     const r = await api('buildingLog', { tower });
     const entryHtml = (e, withAsset) => `<div class="item bentry">
         <div class="row"><b>${esc(e.kindLabel)}${withAsset ? ` · ${esc(e.icon)} ${esc(e.asset)}` : ''}</b>${e.cost ? `<span class="amt">${rupees(e.cost)}</span>` : ''}</div>
