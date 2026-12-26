@@ -1982,12 +1982,14 @@
   let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
   const bldLaneShut = new Set();
   const bldPhotoCache = {};                                                // task photos already loaded: {comment id: data url}                                           // person lanes folded on the Tasks page
+  // 🗃️ Store room: association / committee members of the tower and admins only (= server bldCanEdit)
+  const bldCanStore = tower => !!me.isAdmin || ((me.groups || []).some(g => g === 'Association' || g === 'Team') && me.tower === tower);
   function bldTop(tower) {
     return `<h1>Building · ${towerName(tower)}</h1>${towerSeg(tower)}<div class="seg bseg" style="margin-bottom:12px">
       <button class="${bldSec === 'log' ? 'on' : ''}" data-bsec="log">📓 Log</button>
       <button class="${bldSec === 'tasks' ? 'on' : ''}" data-bsec="tasks">✅ Tasks</button>
       <button class="${bldSec === 'services' ? 'on' : ''}" data-bsec="services">📞 Services</button>
-      <button class="${bldSec === 'store' ? 'on' : ''}" data-bsec="store">🗃️ Store room</button></div>`;
+      ${bldCanStore(tower) ? `<button class="${bldSec === 'store' ? 'on' : ''}" data-bsec="store">🗃️ Store room</button>` : ''}</div>`;
   }
   function bindBldTop() {
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
@@ -2670,6 +2672,7 @@
     const tower = expTower || me.tower;
     if (bldSec === 'tasks') return renderBuildingTasks(tower);
     if (bldSec === 'services') return renderBuildingServices(tower);
+    if (bldSec === 'store' && !bldCanStore(tower)) bldSec = 'log';
     if (bldSec === 'store') return renderBuildingStore(tower);
     const r = await api('buildingLog', { tower });
     const entryHtml = (e, withAsset) => `<div class="item bentry">
