@@ -2488,52 +2488,68 @@
   }
 
   // ---- Building: 🗃️ Store room (2026-12-26) - counts of bulbs, brooms, chairs…; managers change them, all see them
-  let storeOpen = '';
   const STORE_SUGGEST = [['💡', 'Corridor bulb', /corridor/i], ['🧹', 'Broom', null], ['🧽', 'Mop', null], ['🧴', 'Phenyl / floor cleaner', null],
-    ['🗑️', 'Garbage bags', null], ['🪑', 'Chairs', null], ['🪵', 'Tables', null], ['🔦', 'Torch / emergency light', null]];
+    ['🗑️', 'Garbage bags', null], ['🪑', 'Chairs', null], ['🪵', 'Tables', null], ['🔦', 'Torch / emergency light', null], ['⛽', 'Diesel level - Generator', /generator/i, 'meter']];
+  // one-line bar: boxes (one per item up to 'full at', colour by level), a meter (red | yellow | green band), or just the number
+  // colour by the box's place on the bar (user 2026-12-26): first 20 % red, next 20 % yellow, next 40 % green, last 20 % blue
+  const storeBand = (k, max) => { const f = (k + 1) / max; return f <= 0.2 ? 'bad' : f <= 0.4 ? 'warn' : f <= 0.8 ? 'ok' : 'full'; };
+  // ⛽ meter like the generator's own fuel gauge (user photo 2026-12-26): dark bezel, E red | yellow | green F, blue needle (user: not mixed with the bands)
+  function storeGauge(pct) {
+    const x = 9 + pct * 0.82;
+    return `<svg class="stbar stgauge" viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label="${Math.round(pct)}% full">
+      <rect x="0.5" y="0.5" width="99" height="29" rx="7" fill="#374151"/><rect x="3" y="3" width="94" height="24" rx="5" fill="#f8fafc"/>
+      <rect x="9" y="6" width="13" height="6" fill="#dc2626"/><rect x="25" y="6" width="22" height="6" fill="#f59e0b"/><rect x="52" y="6" width="39" height="6" fill="#16a34a"/>
+      <line x1="9" y1="18" x2="91" y2="18" stroke="#9ca3af" stroke-width="0.8"/>
+      ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => `<line x1="${9 + k * 10.25}" y1="${k % 4 ? 16.5 : 15}" x2="${9 + k * 10.25}" y2="18" stroke="#9ca3af" stroke-width="0.8"/>`).join('')}
+      <text x="5" y="25" font-size="6" fill="#6b7280" font-weight="700">E</text><text x="91" y="25" font-size="6" fill="#6b7280" font-weight="700">F</text>
+      <line x1="${x}" y1="5" x2="${x}" y2="24" stroke="#1d4ed8" stroke-width="2.6" stroke-linecap="round"/>
+      <rect x="3" y="3" width="94" height="9" rx="5" fill="#ffffff" opacity="0.25"/></svg>`;
+  }
+  function storeBar(i, manage) {
+    const n = `<span class="stnum ${i.low ? 'bad' : ''}">${i.style === 'count' ? i.qty : `${i.qty}<small>/${i.max}</small>`}</span>`;
+    if (i.style === 'count') return `<span class="stbar"></span>${manage ? `<button class="stbtn" data-step="-1" aria-label="One less">−</button><button class="stbtn" data-step="1" aria-label="One more">+</button>` : ''}${n}`;
+    const pct = Math.max(0, Math.min(100, i.qty / i.max * 100));
+    const bar = i.style === 'meter' ? storeGauge(pct) : i.max > 20
+      ? `<span class="stbar stmeter"><span class="stempty" style="width:${100 - pct}%"></span></span>`
+      : `<span class="stbar stboxes">${Array.from({ length: i.max }, (_, k) => `<span class="${k < i.qty ? storeBand(k, i.max) : ''}"></span>`).join('')}</span>`;
+    return manage ? `<button class="stbtn" data-step="-1" aria-label="One less">−</button>${bar}<button class="stbtn" data-step="1" aria-label="One more">+</button>${n}` : bar + n;
+  }
+  // − / + : the bar changes at once, the save runs behind it (one at a time); Undo for a wrong tap
+  let storeQ = Promise.resolve();
+  function storeStep(r, i, el, d, undo) {
+    if (d < 0 && i.qty <= 0) return toast('None left');
+    i.qty += d; i.low = !!(i.alert && i.qty <= i.alert);
+    const line = el.querySelector('.stline'), nm = line.querySelector('[data-sname]').outerHTML;
+    line.innerHTML = nm + storeBar(i, true);
+    line.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
+    line.querySelectorAll('[data-step]').forEach(b => b.onclick = e => { e.stopPropagation(); storeStep(r, i, el, Number(b.dataset.step)); });
+    storeQ = storeQ.then(() => api('buildingStoreMove', { id: i.id, op: d < 0 ? 'use' : 'add', n: 1, note: undo ? 'undo' : '' }))
+      .catch(e => { toast(e.message); show('building'); });
+    if (undo) return toast(i.name + ': ' + i.qty + ' (undone)');
+    const t = $('#toast');
+    t.innerHTML = `${esc(i.name)}: <b>${i.qty}</b> ${d < 0 ? '(one used)' : '(one added)'} <button class="linkbtn" id="stUndo" style="color:#fff;text-decoration:underline;margin-left:8px">Undo</button>`;
+    t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 5000);
+    $('#stUndo').onclick = () => { t.hidden = true; storeStep(r, i, el, -d, true); };
+  }
   async function renderBuildingStore(tower) {
     const r = await api('buildingStore', { tower });
     const low = r.items.filter(i => i.low);
-    const card = i => {
-      const open = storeOpen === i.id, log = r.log.filter(e => e.itemId === i.id), asset = r.assets.find(a => a.id === i.assetId);
-      return `<div class="item svc${open ? ' open' : ''}" data-st="${esc(i.id)}">
-        <div class="shead"><div class="row"><b>${esc(i.icon)} ${esc(i.name)}</b>
-          <span><b style="font-size:18px">${i.qty}</b>${i.low ? ' <span class="chip bad">⚠️ Low</span>' : ''} <span class="bcaret">${open ? '▴' : '▾'}</span></span></div>
-          <div class="muted" style="font-size:13px">${i.alert ? 'Alert at ' + i.alert : 'Count only'}${asset ? ' · ' + esc(asset.icon) + ' ' + esc(asset.name) : ''}${i.updated ? ' · updated ' + esc(i.updated) : ''}</div></div>
-        ${open ? `<div class="bbody">
-          ${i.notes ? `<div style="white-space:pre-wrap;margin-bottom:6px">${esc(i.notes)}</div>` : ''}
-          ${r.canManage ? `<div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
-            <input type="number" min="1" value="1" data-sn style="width:70px">
-            <button class="btn small" data-sop="use">➖ Used</button><button class="btn small secondary" data-sop="add">➕ Added</button>
-            <button class="btn small secondary" data-sop="count" title="Set the number after counting">🔢 Count</button></div>
-            <input data-snote maxlength="200" placeholder="Note (optional) - e.g. 3rd floor lift side" style="margin-top:6px">` : ''}
-          <div style="margin-top:8px">${log.length ? log.slice(0, 15).map(e => `<div class="tcomment"><b>${e.change.startsWith('-') ? '➖ ' + e.change.slice(1) + ' used' : e.change.startsWith('+') ? '➕ ' + e.change.slice(1) + ' added' : '🔢 counted ' + e.change.slice(1)}</b>
-            → ${e.qty} <span class="muted" style="font-size:12px">· ${esc(e.by)} · ${esc(e.when)}</span>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ''}</div>`).join('') : '<span class="muted">No changes yet</span>'}</div>
-          ${r.canManage ? `<div class="actions" style="margin-top:8px"><button class="btn small secondary" data-sedit>✏️ Edit</button><button class="btn small secondary" data-srm>🗑️ Remove</button></div>` : ''}
-        </div>` : ''}</div>`;
-    };
+    // one line per item; the note (Edit) shows small under it. Tap the name: Edit (managers)
+    const card = i => `<div class="item" data-st="${esc(i.id)}">
+        <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeBar(i, r.canManage)}</div>
+        ${i.notes ? `<div class="muted" style="font-size:12px;margin-top:2px">${esc(i.notes)}</div>` : ''}</div>`;
     view.innerHTML = bldTop(tower) + `
       ${r.canManage ? '<button class="btn add-btn" id="stAdd">➕ Add an item</button>' : ''}
       ${low.length ? `<div class="card" style="border-left:4px solid var(--bad)"><b>⚠️ Running low</b><div style="margin-top:4px">${low.map(i => `${esc(i.icon)} ${esc(i.name)}: <b>${i.qty}</b>`).join(' · ')}</div></div>` : ''}
       ${r.items.length ? `<div class="card list">${r.items.map(card).join('')}</div>` :
         `<div class="card muted">Nothing in the store room list yet.${r.canManage ? ' Add corridor bulbs, brooms, chairs… with how many there are.' : ''}</div>`}
-      <p class="hint">${r.canManage ? 'Tap an item to mark some used or added, or to correct the count. When a count falls to its alert level, the committee gets a popup and a WhatsApp.' : 'What the building has in the store room. The committee keeps the counts up to date.'}</p>`;
+      <p class="hint">${r.canManage ? 'Tap − when one is used, + when one is added. Tap a name to edit it or add a note. When a count falls to its alert level, the committee gets a popup and a WhatsApp.' : 'What the building has in the store room. The committee keeps the counts up to date.'}</p>`;
     bindBldTop();
     if ($('#stAdd')) $('#stAdd').onclick = () => showStoreForm(r, null);
     view.querySelectorAll('[data-st]').forEach(el => {
       const i = r.items.find(x => x.id === el.dataset.st);
-      el.querySelector('.shead').onclick = () => { storeOpen = storeOpen === i.id ? '' : i.id; show('building'); };
-      el.querySelectorAll('[data-sop]').forEach(b => b.onclick = async () => {
-        const n = Number(el.querySelector('[data-sn]').value), op = b.dataset.sop;
-        if (!(n >= (op === 'count' ? 0 : 1))) return toast('Enter the number');
-        b.disabled = true;
-        try { const x = await api('buildingStoreMove', { id: i.id, op, n, note: el.querySelector('[data-snote]').value });
-          toast(i.name + ': ' + x.qty + ' now ✅'); show('building'); } catch (e) { toast(e.message); b.disabled = false; }
-      });
-      if (el.querySelector('[data-sedit]')) el.querySelector('[data-sedit]').onclick = () => showStoreForm(r, i);
-      if (el.querySelector('[data-srm]')) el.querySelector('[data-srm]').onclick = async () => {
-        if (!confirm('Remove ' + i.name + ' from the store room list?')) return;
-        try { await api('buildingStoreMove', { id: i.id, op: 'remove' }); storeOpen = ''; toast('Removed'); show('building'); } catch (e) { toast(e.message); } };
+      if (r.canManage) el.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
+      el.querySelectorAll('[data-step]').forEach(b => b.onclick = e => { e.stopPropagation(); storeStep(r, i, el, Number(b.dataset.step)); });
     });
   }
   function showStoreForm(r, i) {
@@ -2543,23 +2559,35 @@
       <div class="row" style="gap:6px"><div style="width:70px"><label for="oI">Icon</label><input id="oI" maxlength="4" value="${esc(i ? i.icon : '📦')}"></div>
         <div style="flex:1"><label for="oN">Item</label><input id="oN" maxlength="60" value="${esc(i ? i.name : '')}" placeholder="e.g. Corridor bulb"></div></div>
       ${i ? '' : `<label for="oQ">How many are there now</label><input id="oQ" type="number" min="0" value="0">`}
+      <label>Show as</label><div class="filters" id="oS" style="margin:0">${[['boxes', '🔲 Boxes'], ['meter', '⛽ Meter'], ['count', '🔢 Just the number']].map(([k, l]) =>
+        `<button type="button" class="chip ${(i ? i.style : 'boxes') === k ? 'on' : ''}" data-sty="${k}">${l}</button>`).join('')}</div>
+      <div id="oMaxBox"><label for="oM">Full at (the end of the bar)</label><input id="oM" type="number" min="1" max="9999" value="${i ? i.max : 10}"></div>
       <label for="oL">⚠️ Alert when only this many are left (optional)</label><input id="oL" type="number" min="0" value="${i && i.alert != null ? i.alert : ''}" placeholder="empty = no alert (e.g. chairs, tables)">
       <label for="oA">Related to (optional - its tasks ask how many were used)</label><select id="oA"><option value="">–</option>${r.assets.map(a =>
         `<option value="${esc(a.id)}" ${i && i.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
-      <label for="oT">Notes (optional)</label><input id="oT" maxlength="300" value="${esc(i ? i.notes : '')}" placeholder="e.g. 9W LED, B22 cap · kept in the meter room">
+      <label for="oT">Notes (optional)</label><input id="oT" maxlength="300" value="${esc(i ? i.notes : '')}" placeholder="e.g. 9W LED, B22 cap · kept in the meter room · 5 more ordered">
       <div class="err" id="oErr"></div>
-      <div class="actions"><button class="btn" id="oSave">${i ? 'Save' : 'Add'}</button><button class="btn secondary" id="oBack">Cancel</button></div></div>`;
+      <div class="actions"><button class="btn" id="oSave">${i ? 'Save' : 'Add'}</button><button class="btn secondary" id="oBack">Cancel</button>${i ? '<button class="btn secondary" id="oRm">🗑️ Remove</button>' : ''}</div></div>`;
+    if ($('#oRm')) $('#oRm').onclick = async () => {
+      if (!confirm('Remove ' + i.name + ' from the store room list?')) return;
+      try { await api('buildingStoreMove', { id: i.id, op: 'remove' }); toast('Removed'); show('building'); } catch (e) { toast(e.message); } };
     view.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => {
       const s = sugg[Number(b.dataset.sg)];
       $('#oI').value = s[0]; $('#oN').value = s[1];
+      if (/chair|table/i.test(s[1])) sty = 'count'; else if (s[3]) sty = s[3]; styShow();
       if (s[2]) { const a = r.assets.find(x => s[2].test(x.name)); if (a) $('#oA').value = a.id; }
     });
+    let sty = i ? i.style : 'boxes';
+    const styShow = () => { view.querySelectorAll('[data-sty]').forEach(x => x.classList.toggle('on', x.dataset.sty === sty)); $('#oMaxBox').hidden = sty === 'count'; };
+    view.querySelectorAll('[data-sty]').forEach(x => x.onclick = () => { sty = x.dataset.sty; styShow(); });
+    styShow();
     $('#oBack').onclick = () => show('building');
     $('#oSave').onclick = async () => {
       const b = $('#oSave'); b.disabled = true;
       try { const x = await api('buildingStoreSave', { id: i ? i.id : '', tower: r.tower, icon: $('#oI').value, name: $('#oN').value,
-                                                     qty: $('#oQ') ? $('#oQ').value : '', alert: $('#oL').value, assetId: $('#oA').value, notes: $('#oT').value });
-        storeOpen = x.id; toast(i ? 'Saved ✅' : 'Added ✅'); show('building');
+                                                     qty: $('#oQ') ? $('#oQ').value : '', alert: $('#oL').value, assetId: $('#oA').value, notes: $('#oT').value,
+                                                     style: sty, max: sty === 'count' ? 10 : $('#oM').value });
+        toast(i ? 'Saved ✅' : 'Added ✅'); show('building');
       } catch (e) { $('#oErr').textContent = e.message; b.disabled = false; }
     };
   }
