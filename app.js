@@ -2519,6 +2519,9 @@
   function storeStep(r, i, el, d, undo) {
     if (d < 0 && i.qty <= 0) return toast('None left');
     i.qty += d; i.low = !!(i.alert && i.qty <= i.alert);
+    const nw = new Date(), mo = nw.toLocaleString('en-GB', { month: 'short' });
+    i.updated = String(nw.getDate()).padStart(2, '0') + ' ' + mo + ' ' + nw.getFullYear() + ', ' + nw.toTimeString().slice(0, 5);
+    const up = el.querySelector('[data-supd]'); if (up) up.textContent = '🕒 ' + i.updated;
     const line = el.querySelector('.stline'), nm = line.querySelector('[data-sname]').outerHTML;
     line.innerHTML = nm + storeBar(i, true);
     line.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
@@ -2537,7 +2540,7 @@
     // one line per item; the note (Edit) shows small under it. Tap the name: Edit (managers)
     const card = i => `<div class="item" data-st="${esc(i.id)}">
         <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeBar(i, r.canManage)}</div>
-        ${i.notes ? `<div class="muted" style="font-size:12px;margin-top:2px">${esc(i.notes)}</div>` : ''}</div>`;
+        <div class="muted" style="font-size:12px;margin-top:2px">${i.notes ? esc(i.notes) + ' · ' : ''}<span data-supd>🕒 ${esc(i.updated || '–')}</span></div></div>`;
     view.innerHTML = bldTop(tower) + `
       ${r.canManage ? '<button class="btn add-btn" id="stAdd">➕ Add an item</button>' : ''}
       ${low.length ? `<div class="card" style="border-left:4px solid var(--bad)"><b>⚠️ Running low</b><div style="margin-top:4px">${low.map(i => `${esc(i.icon)} ${esc(i.name)}: <b>${i.qty}</b>`).join(' · ')}</div></div>` : ''}
