@@ -700,7 +700,7 @@
             ${r.how !== 'exact' ? '<div class="hint">A close match - please check the number.</div>' : ''}
             <button class="btn small" data-vmove="${esc(m.id)}" style="margin-top:6px">📣 Ask the owner to move it</button></div>`).join('') + where
           : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}
-             <button class="btn small bad" id="vSec" style="margin-top:6px">🚨 Tell security</button>`}
+             ${guard ? '' : '<button class="btn small bad" id="vSec" style="margin-top:6px">📞 Call security</button>'}`}
         <div class="err" id="vErr"></div></div>`;
       let reason = '';
       res.querySelectorAll('[data-why]').forEach(c => c.onclick = () => { reason = c.dataset.why; res.querySelectorAll('[data-why]').forEach(x => x.classList.toggle('on', x === c)); });
@@ -714,9 +714,10 @@
       });
       if ($('#vSec')) $('#vSec').onclick = async () => {
         const b = $('#vSec'); b.disabled = true;
-        try { await api('vehicleNotify', { lookupId: r.lookupId, op: 'security', where: $('#vWhere').value });
-          b.textContent = '✅ Security told'; toast('Security and the association are told'); }
-        catch (e) { $('#vErr').textContent = e.message; b.disabled = false; }
+        try { const x = await api('vehicleNotify', { lookupId: r.lookupId, op: 'security', where: $('#vWhere').value });
+          location.href = 'tel:' + x.tel; b.textContent = '📞 Call security again'; }
+        catch (e) { $('#vErr').textContent = e.message; }
+        b.disabled = false;
       };
     };
     const find = async (data, b) => {
@@ -2662,7 +2663,7 @@
     const low = r.items.filter(i => i.low);
     // one line per item; the note (Edit) shows small under it. Tap the name: Edit (managers)
     const card = i => `<div class="item" data-st="${esc(i.id)}">
-        <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeSort
+        <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}${i.both ? ' <span class="chip" style="font-size:11px;padding:1px 6px">🏢 Both</span>' : ''}</span>${storeSort
           ? `<span class="stbar"></span><button class="stbtn" data-mv="-1" aria-label="Move up">▲</button><button class="stbtn" data-mv="1" aria-label="Move down">▼</button>`
           : storeBar(i, r.canManage)}</div>
         <div class="muted" style="font-size:12px;margin-top:2px">${i.notes ? esc(i.notes) + ' · ' : ''}<span data-supd>${esc(storeUpd(i))}</span></div></div>`;
@@ -2699,6 +2700,7 @@
       ${sugg.length ? `<div class="filters" style="margin:0 0 6px">${sugg.map((s, k) => `<button type="button" class="chip" data-sg="${k}">${s[0]} ${esc(s[1])}</button>`).join('')}</div>` : ''}
       <div class="row" style="gap:6px"><div style="width:70px"><label for="oI">Icon</label><input id="oI" maxlength="4" value="${esc(i ? i.icon : '📦')}"></div>
         <div style="flex:1"><label for="oN">Item</label><input id="oN" maxlength="60" value="${esc(i ? i.name : '')}" placeholder="e.g. Corridor bulb"></div></div>
+      <label class="row" style="gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="oB" style="width:auto" ${i && i.both ? 'checked' : ''}> 🏢 Both towers (shared - shows in Tower 1 and Tower 2)</label>
       ${i ? '' : `<label for="oQ">How many are there now</label><input id="oQ" type="number" min="0" value="0">`}
       <label>Show as</label><div class="filters" id="oS" style="margin:0">${[['boxes', '🔲 Boxes'], ['meter', '⛽ Meter'], ['count', '🔢 Just the number']].map(([k, l]) =>
         `<button type="button" class="chip ${(i ? i.style : 'boxes') === k ? 'on' : ''}" data-sty="${k}">${l}</button>`).join('')}</div>
@@ -2727,7 +2729,7 @@
       const b = $('#oSave'); b.disabled = true;
       try { const x = await api('buildingStoreSave', { id: i ? i.id : '', tower: r.tower, icon: $('#oI').value, name: $('#oN').value,
                                                      qty: $('#oQ') ? $('#oQ').value : '', alert: $('#oL').value, assetId: $('#oA').value, notes: $('#oT').value,
-                                                     style: sty, max: sty === 'count' ? 10 : $('#oM').value });
+                                                     style: sty, max: sty === 'count' ? 10 : $('#oM').value, both: $('#oB').checked });
         toast(i ? 'Saved ✅' : 'Added ✅'); show('building');
       } catch (e) { $('#oErr').textContent = e.message; b.disabled = false; }
     };
