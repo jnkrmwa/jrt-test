@@ -671,10 +671,8 @@
         <div class="row" style="gap:6px;margin-top:8px"><input id="vNo" maxlength="14" placeholder="e.g. TS09AB1234 or 1234" style="flex:1;text-transform:uppercase"><button class="btn small" id="vFind">🔍 Find</button></div>
         <div id="vRes"></div></div>
       ${guard ? '' : `${look ? '<h2>' : '<h2 style="margin-top:6px">'}🏠 My vehicles${d.myFlat ? ' · ' + esc(d.myFlat) : ''}</h2><div class="card">
-        ${d.mine.length ? `<div class="list">${d.mine.map(v => vline(v, 'mine')).join('')}</div>` : d.noVehicle
-          ? '<div>🚫 <b>No vehicle</b> - marked for your flat. <button class="btn small secondary" id="vNoneOff">Undo</button></div><div class="hint">Got one? Add it below.</div>'
-          : '<div class="muted">No vehicles yet - add yours, so neighbours can reach you when it blocks the way.</div><button class="btn small secondary" id="vNoneOn" style="margin-top:6px">🚫 We have no vehicle</button>'}
-        <details style="margin-top:8px" ${d.mine.length || d.noVehicle ? '' : 'open'}><summary><b>➕ Add vehicle</b></summary>
+        ${d.mine.length ? `<div class="list">${d.mine.map(v => vline(v, 'mine')).join('')}</div>` : '<div class="muted">No vehicles yet - add yours, so neighbours can reach you when it blocks the way.</div>'}
+        <details style="margin-top:8px" ${d.mine.length ? '' : 'open'}><summary><b>➕ Add vehicle</b></summary>
           <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
           <label for="vaK">Type</label>${kindSel('vaK')}
           <label for="vaD">Colour / model (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
@@ -682,7 +680,7 @@
             : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
           <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button> <button class="btn secondary" id="vaCancel" style="margin-top:6px" hidden>Cancel</button></details></div>
       ${d.canManage ? `<h2>📋 All vehicles <span class="muted" style="font-size:14px">admin</span></h2><div id="vAll"></div>` : ''}`}
-      ${look ? '' : '<p class="hint">Please add your vehicles (or tap 🚫 We have no vehicle). Soon you can find whose vehicle is blocking the way from a photo of its number plate.</p>'}
+      ${look ? '' : '<p class="hint">Please add your vehicles. Soon you can find whose vehicle is blocking the way from a photo of its number plate.</p>'}
       <p class="hint" ${look ? '' : 'hidden'}>The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
     window.scrollTo(0, 0);
     $('#vBack').onclick = back;
@@ -749,14 +747,13 @@
       const s = st.find(x => x.tower === t); if (!s) { allBox.innerHTML = ''; return; }
       vAllT = t;
       const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
-      const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [], none: s.noneFlats.includes(r.flat) }, r))
-        .map(r => Object.assign(r, { st: r.v.length ? 'reg' : r.none ? 'none' : 'miss' }));
+      const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [] }, r)).map(r => Object.assign(r, { st: r.v.length ? 'reg' : 'miss' }));
       const n = k => rows.filter(r => r.st === k).length;
-      const f = [['all', 'All', rows.length], ['reg', 'Registered', n('reg')], ['none', 'No vehicle', n('none')], ['miss', 'Not registered', n('miss')]].filter(x => x[0] === 'all' || x[2]);
+      const f = [['all', 'All', rows.length], ['reg', 'Registered', n('reg')], ['miss', 'Not registered', n('miss')]].filter(x => x[0] === 'all' || x[2]);
       if (!f.some(x => x[0] === vAllF)) vAllF = 'all';
       const shown = rows.filter(r => vAllF === 'all' || r.st === vAllF);
       allBox.innerHTML = `${towerSeg(t, st.map(x => x.tower))}
-        <div class="hint" style="margin:4px 0">${s.done} of ${s.total} flats registered${s.none ? ' (' + s.none + ' with no vehicle)' : ''}</div>
+        <div class="hint" style="margin:4px 0">${s.done} of ${s.total} flats registered</div>
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
@@ -764,13 +761,12 @@
           ${shown.map(r => {                                    // one <tbody> per flat: a row per vehicle, flat + name span them
             const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc).join(' ')).toLowerCase());
             const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
-            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="3">${r.none
-              ? '🚫 No vehicle' : '<span class="muted">⏳ Not registered</span>'}</td></tr></tbody>`;
+            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="3"><span class="muted">⏳ Not registered</span></td></tr></tbody>`;
             return `<tbody data-q="${q}">` + r.v.map((v, k) => `<tr>${k ? '' : fc(r.v.length)}<td style="white-space:nowrap"><b>${esc(v.plate)}</b></td>
               <td>${esc(v.kindLabel)}${v.desc ? `<div class="sub">${esc(v.desc)}</div>` : ''}</td>
               <td style="white-space:nowrap"><button class="btn small secondary" data-ted="${esc(v.id)}" title="Edit">✏️</button> <button class="btn small secondary" data-trm="${esc(v.id)}" title="Remove">✕</button></td></tr>`).join('') + '</tbody>';
           }).join('')}
-        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · 🚫 No vehicle = the flat said it has none · add for any flat with ➕ Add vehicle above</div></div>`;
+        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
       $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tbody[data-q]').forEach(tb => { tb.hidden = q && !tb.dataset.q.includes(q); }); };
@@ -793,10 +789,6 @@
         toast('Saved ✅'); openVehicles(guard); }
       catch (e) { $('#vaErr').textContent = e.message; b.disabled = false; }
     };
-    [['#vNoneOn', true], ['#vNoneOff', false]].forEach(([id, on]) => { if ($(id)) $(id).onclick = async () => {
-      $(id).disabled = true;
-      try { await api('vehicleNone', { on }); toast(on ? 'Marked: no vehicle ✅' : 'Undone'); openVehicles(guard); } catch (e) { toast(e.message); $(id).disabled = false; }
-    }; });
     view.querySelectorAll('[data-vrm]').forEach(b => b.onclick = async () => {
       if (!confirm('Remove this vehicle?')) return;
       try { await api('vehicleRemove', { id: b.dataset.vrm }); toast('Removed'); openVehicles(guard); } catch (e) { toast(e.message); }
