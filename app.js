@@ -760,18 +760,21 @@
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
-          <thead><tr><th class="d">Flat</th><th>Name</th><th>Vehicles</th></tr></thead>
-          <tbody>${shown.map(r => `<tr data-q="${esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.desc).join(' ')).toLowerCase())}">
-            <td class="d"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td>${esc(r.name || '–')}</td>
-            <td>${r.v.length ? r.v.map(v => `<div class="row" style="gap:4px;justify-content:flex-start;flex-wrap:nowrap;margin:2px 0">
-                <span style="flex:1"><b>${esc(v.plate)}</b> <span title="${esc(v.kindLabel)}">${esc(v.kindLabel.split(' ')[0])}</span>${v.desc ? `<div class="sub">${esc(v.desc)}</div>` : ''}</span>
-                <button class="btn small secondary" data-ted="${esc(v.id)}" title="Edit">✏️</button><button class="btn small secondary" data-trm="${esc(v.id)}" title="Remove">✕</button></div>`).join('')
-              : r.none ? `<button class="chip" data-tnoff="${esc(r.flat)}" title="Tap to undo">🚫 No vehicle</button>`
-              : `<span class="muted">⏳ Not registered</span> <button class="btn small secondary" data-tnone="${esc(r.flat)}" title="Mark: no vehicle">🚫</button>`}</td></tr>`).join('')}</tbody>
+          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th></th></tr></thead>
+          ${shown.map(r => {                                    // one <tbody> per flat: a row per vehicle, flat + name span them
+            const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc).join(' ')).toLowerCase());
+            const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
+            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="3">${r.none
+              ? `<button class="chip" data-tnoff="${esc(r.flat)}" title="Tap to undo">🚫 No vehicle</button>`
+              : `<span class="muted">⏳ Not registered</span> <button class="btn small secondary" data-tnone="${esc(r.flat)}" title="Mark: no vehicle">🚫</button>`}</td></tr></tbody>`;
+            return `<tbody data-q="${q}">` + r.v.map((v, k) => `<tr>${k ? '' : fc(r.v.length)}<td style="white-space:nowrap"><b>${esc(v.plate)}</b></td>
+              <td>${esc(v.kindLabel)}${v.desc ? `<div class="sub">${esc(v.desc)}</div>` : ''}</td>
+              <td style="white-space:nowrap"><button class="btn small secondary" data-ted="${esc(v.id)}" title="Edit">✏️</button> <button class="btn small secondary" data-trm="${esc(v.id)}" title="Remove">✕</button></td></tr>`).join('') + '</tbody>';
+          }).join('')}
         </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · 🚫 mark a flat as having no vehicle (tap 🚫 No vehicle to undo) · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
-      $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tr[data-q]').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
+      $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tbody[data-q]').forEach(tb => { tb.hidden = q && !tb.dataset.q.includes(q); }); };
     };
     if (allBox) {
       renderAll();
