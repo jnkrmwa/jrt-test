@@ -656,7 +656,7 @@
   async function openVehicles(guard) {
     const back = () => (guard ? startGuard() : show('home'));
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
-    view.innerHTML = '<div class="spinner">Loading…</div>';
+    view.innerHTML = '<div class="spinner">Loading…</div>'; window.scrollTo(0, 0);   // opened from lower down the home page
     if (!guard) { try { d = await api('vehicles', {}); } catch (e) { toast(e.message); } }
     const vline = (v, edit) => `<div class="item row" style="gap:6px"><div style="flex:1"><b>${esc(v.plate)}</b> <span class="muted">${esc(v.kindLabel)}</span>
         ${v.desc ? `<div class="muted" style="font-size:13px">${esc(v.desc)}</div>` : ''}${edit === 'all' || edit === 'view' ? `<div class="muted" style="font-size:13px">🏠 ${esc(v.flat)} · ${esc(v.name || '')}</div>` : ''}</div>
@@ -684,7 +684,8 @@
           return fl.map(f => `<div style="margin-top:8px"><b>🏠 ${esc(f)}</b> <span class="muted">· ${esc(by[f][0].name || '')} · ${by[f].length}</span>
             <div class="list">${by[f].map(v => vline(v, 'mine')).join('')}</div></div>`).join('') || '<div class="muted">None yet.</div>';
         })()}</div></details>` : ''}`}
-      <p class="hint">The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Unknown vehicles can be reported to security.</p>`;
+      <p class="hint">The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
+    window.scrollTo(0, 0);
     $('#vBack').onclick = back;
     const res = $('#vRes');
     const showRes = r => {
