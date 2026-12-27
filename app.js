@@ -658,6 +658,7 @@
     const look = VEH_LOOKUP || !!me.isAdmin;
     const back = () => (guard ? startGuard() : show('home'));
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
+    view.dataset.tower = me.tower;                            // own tower's colour (admins: the tower picked in All vehicles)
     view.innerHTML = '<div class="spinner">Loading…</div>'; window.scrollTo(0, 0);   // opened from lower down the home page
     if (!guard) { try { d = await api('vehicles', {}); } catch (e) { toast(e.message); } }
     // one line per vehicle (user 2026-12-27): number · type · model, ✕ to remove
@@ -746,7 +747,7 @@
     const renderAll = () => {
       const st = (d.status || []), t = st.some(s => s.tower === vAllT) ? vAllT : (st.some(s => s.tower === me.tower) ? me.tower : (st[0] || {}).tower);
       const s = st.find(x => x.tower === t); if (!s) { allBox.innerHTML = ''; return; }
-      vAllT = t; allBox.dataset.tower = t;                       // Tower 1 blue, Tower 2 green - as Admin > Members
+      vAllT = t; view.dataset.tower = t;                         // the whole page: Tower 1 blue, Tower 2 green - as Admin > Members
       const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
       const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [] }, r)).map(r => Object.assign(r, { st: r.v.length ? 'reg' : 'miss' }));
       const n = k => rows.filter(r => r.st === k).length;
