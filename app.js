@@ -689,7 +689,9 @@
     const res = $('#vRes');
     const showRes = r => {
       vehLast = r;
-      const where = `<input id="vWhere" maxlength="150" placeholder="Where? e.g. across the way near the lift" style="margin-top:8px">`;
+      const why = r.matches.length ? `<label style="margin-top:8px">Why?</label><div class="filters" id="vWhy" style="margin:0">${[['way', '🚧 Blocking the way'], ['slot', "🅿️ In someone else's parking"], ['other', '💬 Other']]
+        .map(([k, l]) => `<button type="button" class="chip" data-why="${k}">${l}</button>`).join('')}</div>` : '';
+      const where = why + `<input id="vWhere" maxlength="150" placeholder="${r.matches.length ? 'Where / note (optional) - e.g. in parking slot 12, near the lift' : 'Where? e.g. near the lift'}" style="margin-top:8px">`;
       res.innerHTML = `<div class="card" style="margin:10px 0 0;border-left:4px solid ${r.matches.length ? 'var(--ok)' : 'var(--bad)'}">
         <div>${r.read ? '📷 Read from the photo: ' : '🔍 '}<b>${esc(r.plate)}</b>${r.read && !r.sure ? ' <span class="chip warn">check it</span>' : ''}</div>
         ${r.read && !r.sure ? '<div class="hint">If a letter is wrong, type the right number above and tap Find.</div>' : ''}
@@ -700,9 +702,13 @@
           : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}
              <button class="btn small bad" id="vSec" style="margin-top:6px">🚨 Tell security</button>`}
         <div class="err" id="vErr"></div></div>`;
+      let reason = '';
+      res.querySelectorAll('[data-why]').forEach(c => c.onclick = () => { reason = c.dataset.why; res.querySelectorAll('[data-why]').forEach(x => x.classList.toggle('on', x === c)); });
       res.querySelectorAll('[data-vmove]').forEach(b => b.onclick = async () => {
+        if (!reason) { $('#vErr').textContent = 'Choose why: blocking the way, someone else\'s parking, or other.'; return; }
+        if (reason === 'other' && !$('#vWhere').value.trim()) { $('#vErr').textContent = 'Write a short note for "Other".'; return; }
         b.disabled = true;
-        try { await api('vehicleNotify', { lookupId: r.lookupId, op: 'move', vehicleId: b.dataset.vmove, where: $('#vWhere').value });
+        try { await api('vehicleNotify', { lookupId: r.lookupId, op: 'move', vehicleId: b.dataset.vmove, reason, where: $('#vWhere').value });
           b.textContent = '✅ Owner asked (WhatsApp)'; toast('The owner got a WhatsApp and a popup'); }
         catch (e) { $('#vErr').textContent = e.message; b.disabled = false; }
       });
