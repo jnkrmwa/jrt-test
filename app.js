@@ -653,7 +653,9 @@
   // move it (WhatsApp + popup, the owner's number never shown) or tell security about an unregistered vehicle.
   // Below: My vehicles (each flat keeps its own); association / admins: all vehicles of the tower.
   let vehLast = null;
+  const VEH_LOOKUP = false;        // "Whose vehicle?" hidden until all flats register (user 2026-12-27); admins still see it. On: also VEH_LOOKUP_ON in Vehicles.js
   async function openVehicles(guard) {
+    const look = VEH_LOOKUP || !!me.isAdmin;
     const back = () => (guard ? startGuard() : show('home'));
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
     view.innerHTML = '<div class="spinner">Loading…</div>'; window.scrollTo(0, 0);   // opened from lower down the home page
@@ -662,13 +664,13 @@
         ${v.desc ? `<div class="muted" style="font-size:13px">${esc(v.desc)}</div>` : ''}${edit === 'all' || edit === 'view' ? `<div class="muted" style="font-size:13px">🏠 ${esc(v.flat)} · ${esc(v.name || '')}</div>` : ''}</div>
         ${edit === 'admin' ? `<button class="btn small secondary" data-ved="${esc(v.id)}" title="Edit">✏️</button>` : ''}${edit === 'view' ? '' : edit ? `<button class="btn small secondary" data-vrm="${esc(v.id)}" title="Remove">✕</button>` : ''}</div>`;
     const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
-    view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 Whose vehicle?</h1><button class="btn small secondary" id="vBack">← Back</button></div>
-      <div class="card" style="margin-top:10px">
+    view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'Whose vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
+      <div class="card" style="margin-top:10px" ${look ? '' : 'hidden'}>${look && !VEH_LOOKUP ? '<div class="hint" style="margin:0 0 6px">👑 Admins only for now - hidden for residents until all flats register.</div>' : ''}
         <p class="muted" style="margin:0 0 8px">Take a photo of the <b>number plate</b>, or type the number (the last 4 digits are enough).</p>
         <label class="btn" style="display:block;text-align:center">📷 Photo of the number plate<input type="file" id="vPh" accept="image/*" capture="environment" hidden></label>
         <div class="row" style="gap:6px;margin-top:8px"><input id="vNo" maxlength="14" placeholder="e.g. TS09AB1234 or 1234" style="flex:1;text-transform:uppercase"><button class="btn small" id="vFind">🔍 Find</button></div>
         <div id="vRes"></div></div>
-      ${guard ? '' : `<h2>🏠 My vehicles${d.myFlat ? ' · ' + esc(d.myFlat) : ''}</h2><div class="card">
+      ${guard ? '' : `${look ? '<h2>' : '<h2 style="margin-top:6px">'}🏠 My vehicles${d.myFlat ? ' · ' + esc(d.myFlat) : ''}</h2><div class="card">
         ${d.mine.length ? `<div class="list">${d.mine.map(v => vline(v, 'mine')).join('')}</div>` : d.noVehicle
           ? '<div>🚫 <b>No vehicle</b> - marked for your flat. <button class="btn small secondary" id="vNoneOff">Undo</button></div><div class="hint">Got one? Add it below.</div>'
           : '<div class="muted">No vehicles yet - add yours, so neighbours can reach you when it blocks the way.</div><button class="btn small secondary" id="vNoneOn" style="margin-top:6px">🚫 We have no vehicle</button>'}
@@ -689,7 +691,8 @@
           return fl.map(f => `<div style="margin-top:8px"><b>🏠 ${esc(f)}</b> <span class="muted">· ${esc(by[f][0].name || '')} · ${by[f].length}</span>
             <div class="list">${by[f].map(v => vline(v, 'admin')).join('')}</div></div>`).join('') || '<div class="muted">None yet.</div>';
         })()}</div></details>` : ''}`}
-      <p class="hint">The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
+      ${look ? '' : '<p class="hint">Please add your vehicles (or tap 🚫 We have no vehicle). Soon you can find whose vehicle is blocking the way from a photo of its number plate.</p>'}
+      <p class="hint" ${look ? '' : 'hidden'}>The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
     window.scrollTo(0, 0);
     $('#vBack').onclick = back;
     const res = $('#vRes');
@@ -3256,7 +3259,7 @@
         <div>${gateLine(x, true)}</div><button class="btn small ok" data-col="${esc(x.id)}"><span class="ge">🤝</span> Handed over</button></div>`).join('')}</div>` : ''}
       <h2>Today</h2>
       ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
-      <button class="btn secondary" id="gVeh" style="margin-bottom:8px"><span class="ge">🚗</span> Whose vehicle?</button>
+      <button class="btn secondary" id="gVeh" style="margin-bottom:8px" ${VEH_LOOKUP ? '' : 'hidden'}><span class="ge">🚗</span> Whose vehicle?</button>
       <button class="btn secondary" id="gRef"><span class="ge">🔄</span> Refresh</button>`;
     $('#gVeh').onclick = () => openVehicles(true);
     $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
