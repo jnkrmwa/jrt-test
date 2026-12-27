@@ -328,3 +328,4 @@ table.ledger.stmt .d { width: auto; }
 
 /* 📋 All vehicles (admin): one line per vehicle */
 table.ledger.vtab td { padding-top: 5px; padding-bottom: 5px; white-space: nowrap; }
+table.ledger.vtab .linkbtn { float: none; font-size: 17px; }

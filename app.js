@@ -675,7 +675,7 @@
         <details style="margin-top:8px" ${d.mine.length ? '' : 'open'}><summary><b>➕ Add vehicle</b></summary>
           <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
           <label for="vaK">Type</label>${kindSel('vaK')}
-          <label for="vaD">Colour / model (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
+          <label for="vaD">Model / colour (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
           ${d.canPickFlat ? `<label for="vaF">Flat</label><select id="vaF">${d.flats.map(f => `<option ${f === d.myFlat ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`
             : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
           <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button> <button class="btn secondary" id="vaCancel" style="margin-top:6px" hidden>Cancel</button></details></div>
@@ -757,13 +757,13 @@
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members vtab">
-          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th></th></tr></thead>
+          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th>Model</th><th></th></tr></thead>
           ${shown.map(r => {                                    // one <tbody> per flat: a row per vehicle, flat + name span them
             const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc).join(' ')).toLowerCase());
             const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
-            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="3"><span class="muted">⏳ Not registered</span></td></tr></tbody>`;
+            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="4"><span class="muted">⏳ Not registered</span></td></tr></tbody>`;
             return `<tbody data-q="${q}">` + r.v.map((v, k) => `<tr>${k ? '' : fc(r.v.length)}<td style="white-space:nowrap"><b>${esc(v.plate)}</b></td>
-              <td style="white-space:nowrap">${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}</td>
+              <td>${esc(v.kindLabel.replace(' / scooter', ''))}</td><td>${esc(v.desc || '–')}</td>
               <td style="white-space:nowrap"><button class="linkbtn" data-ted="${esc(v.id)}" title="Edit" style="padding:0 6px">✏️</button><button class="linkbtn" data-trm="${esc(v.id)}" title="Remove" style="padding:0 6px">✕</button></td></tr>`).join('') + '</tbody>';
           }).join('')}
         </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
