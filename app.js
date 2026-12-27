@@ -1971,6 +1971,8 @@
 
   // ---------------------------------------------------------------- Building tab (step 1: building diary + asset cards)
   let bldSec = 'log', bldAsset = '', bldQ = '';
+  let bldTQ = '';                                                          // tasks search text
+  let bldTSort = 'person';                                                 // tasks: lanes by assignee (default, user 2026-12-27) | A-Z | target date
   const bldOpen = new Set();          // Log: expanded item cards
   const bStatus = c => ({ ok: '<span class="chip ok">✅ OK</span>', soon: `<span class="chip warn">⚠️ Due in ${c.dueIn} d</span>`,
     overdue: `<span class="chip bad">❌ Overdue ${-c.dueIn} d</span>`, unknown: '<span class="chip">No service logged</span>' }[c.status] || '');
@@ -1993,7 +1995,7 @@
   }
   function bindBldTop() {
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; bldAsset = ''; bldOpen.clear(); bldOpenTask = ''; show('building'); });
-    view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; storeSort = false; show('building'); });
+    view.querySelectorAll('[data-bsec]').forEach(b => b.onclick = () => { bldSec = b.dataset.bsec; storeSort = false; bldTSort = 'person'; bldTQ = ''; show('building'); });
   }
 
   // random-pick task: marks who had a turn in this round (still selectable)
@@ -2001,6 +2003,10 @@
   async function renderBuildingTasks(tower) {
     const r = await api('buildingTasks', { tower });
     const act = t => t.status === 'open' || t.status === 'doing';
+    // 🔍 search: title, details, the people (name / flat), comments, status (2026-12-27)
+    const tq = bldTQ.trim().toLowerCase(), wh = w => (w ? (w.label || '') + ' ' + (w.name || '') : '');
+    if (tq) r.tasks = r.tasks.filter(t => [t.title, t.details, t.statusLabel, t.dueDay, wh(t.assigned), wh(t.helper), wh(t.createdBy)]
+      .concat((t.comments || []).map(c => c.text + ' ' + wh(c.by))).join(' ').toLowerCase().includes(tq));
     const groups = {
       active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && (!t.assigned || t.helperFree)),
       mine: r.tasks.filter(t => act(t) && (t.mine || (t.createdBy && t.createdBy.login === r.me))), done: r.tasks.filter(t => !act(t)), all: r.tasks,
@@ -2057,6 +2063,10 @@
         <div style="margin:4px 0">${badges}</div><div class="muted" style="font-size:13px">${meta}</div></div>${body}</div>`;
     };
     const avatar = w => (w ? `<span class="tav" title="${esc(w.label)}">${esc(String(w.login).replace(/^T\d-/, ''))}</span>` : '<span class="tav none" title="Nobody yet">?</span>');
+    // the person's name on a task card (user 2026-12-27: names, not flats), first 10 letters
+    const tName = w => { if (!w) return '<span class="tnm none">🙋 Nobody</span>';
+      const n = String(w.name || w.login || '').trim(), sh = n.length > 10 ? n.slice(0, 10) + '…' : n;
+      return `<span class="tnm${w.login === r.me ? ' me' : ''}">${esc(sh)}</span>`; };
     const tile = t => {
       const flags = [t.overdue && act(t) ? `<span title="Late by ${t.lateDays} days">🚩</span>` : '', t.urgent ? '<span title="Urgent">🔥</span>' : '',
         t.canPass ? '<span title="Your turn">🔄</span>' : '', t.swap && t.swap.forMe ? '<span title="Someone asks you">🤝</span>' : '',
@@ -2065,14 +2075,15 @@
         t.comments.length ? `<span title="Comments">💬${t.comments.length}</span>` : ''].filter(Boolean).join('');
       const s = stat(t), label = { open: 'Nobody yet', doing: 'In progress', done: 'Done', cancel: 'Cancelled' }[s];
       return `<button class="tcard s-${s}" data-tcard="${esc(t.id)}"><span class="ttitle">${esc(t.title)}</span>
-        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}">${avatar(t.assigned)}${t.helper ? avatar(t.helper) : ''}</span></span></button>`;
+        <span class="tfoot"><span>${t.due ? (t.overdue && act(t) ? `<b style="color:var(--bad)">${esc(t.dueDay.replace(/ \d{4}$/, ''))}</b>` : esc(t.dueDay.replace(/ \d{4}$/, ''))) : ''}${flags ? ` <span class="tflags">${flags}</span>` : ''}</span><span class="twho" title="${label}${t.assigned ? ' · ' + who(t.assigned) : ''}${t.helper ? ' + ' + who(t.helper) : ''}">${tName(t.assigned)}${t.helper ? tName(t.helper) : ''}</span></span></button>`;
     };
     // swimlanes as Jira: nobody yet first, then one lane per person (me first, then by flat), each with its cards
     const lanes = ls => {
       const by = {};
       ls.forEach(t => { const k = t.assigned ? t.assigned.login : ''; (by[k] = by[k] || []).push(t);
         if (t.helper) (by[t.helper.login] = by[t.helper.login] || []).push(t); });          // a 2-person task: in both lanes
-      const keys = Object.keys(by).sort((x, y) => (x === '' ? -2 : x === r.me ? -1 : 0) - (y === '' ? -2 : y === r.me ? -1 : 0) || x.localeCompare(y));
+      const pn = k => { const t = by[k][0], p = t.assigned && t.assigned.login === k ? t.assigned : t.helper; return String((p && (p.name || p.label)) || k).toLowerCase(); };
+      const keys = Object.keys(by).sort((x, y) => (x === '' ? -1 : 0) - (y === '' ? -1 : 0) || pn(x).localeCompare(pn(y)));   // nobody yet, then by name
       return keys.map(k => {
         const ts = by[k], shut = bldLaneShut.has(k), p = k ? (ts[0].assigned.login === k ? ts[0].assigned : ts[0].helper) : null;
         return `<div class="tlane"><button class="tlhead" data-lane="${esc(k)}"><span class="tcaret">${shut ? '▸' : '▾'}</span>${k ? avatar(p) : '<span class="tav none">?</span>'}
@@ -2085,11 +2096,20 @@
       ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button><button class="btn secondary" id="tTeam" style="width:100%;margin-top:8px">👥 Team activity</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
       <div class="filters" style="margin-top:10px">${chip('active', '📋 Open')}${chip('help', '🙋 Need help')}${chip('mine', '👤 Mine')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</div>
-      ${list.length ? lanes(list) :
-        `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
+      <input id="tQ" placeholder="🔍 Search tasks (title, name, comment…)" value="${esc(bldTQ)}" style="margin:8px 0 6px">
+      <div class="filters" style="margin-top:2px"><span class="muted" style="font-size:13px;align-self:center">Sort:</span>${[['person', '👤 Assignee'], ['task', '📋 Task'], ['due', '📅 Target date']].map(([k, l]) =>
+        `<button class="chip ${bldTSort === k ? 'on' : ''}" data-tsort="${k}">${l}</button>`).join('')}</div>
+      ${list.length ? (bldTSort === 'person' ? lanes(list) : `<div class="tlane"><div class="tgrid">${list.slice().sort(bldTSort === 'task'
+          ? (a, b) => String(a.title).localeCompare(String(b.title))
+          : (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due || '').localeCompare(String(b.due || '')) || String(a.title).localeCompare(String(b.title))).map(tile).join('')}</div></div>`) :
+        tq ? `<div class="card muted">No task matches “${esc(bldTQ)}”${bldTF !== 'all' ? ' here - try 📚 All' : ''}.</div>` : `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
       <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done · date = target · the circle = flat of the person doing it · 🚩 late · 🔥 urgent · ⚠️ reported · 🙋 volunteers wanted · 🔄 your turn · 🤝 someone asks you. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
+    let tqt = null;
+    $('#tQ').oninput = e => { clearTimeout(tqt); tqt = setTimeout(() => { bldTQ = e.target.value; const pos = e.target.selectionStart;
+      show('building').then(() => { const i = $('#tQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
+    view.querySelectorAll('[data-tsort]').forEach(b => b.onclick = () => { bldTSort = b.dataset.tsort; show('building'); });
     if ($('#tAdd')) $('#tAdd').onclick = () => showTaskForm(r, null);
     if ($('#tTpl')) $('#tTpl').onclick = () => showTemplates(r);
     if ($('#tTeam')) $('#tTeam').onclick = () => showTeam(r);
@@ -2521,7 +2541,8 @@
     i.qty += d; i.low = !!(i.alert && i.qty <= i.alert);
     const nw = new Date(), mo = nw.toLocaleString('en-GB', { month: 'short' });
     i.updated = String(nw.getDate()).padStart(2, '0') + ' ' + mo + ' ' + nw.getFullYear() + ', ' + nw.toTimeString().slice(0, 5);
-    const up = el.querySelector('[data-supd]'); if (up) up.textContent = '🕒 ' + i.updated;
+    i.updatedBy = me.name || me.loginId || '';
+    const up = el.querySelector('[data-supd]'); if (up) up.textContent = storeUpd(i);
     const line = el.querySelector('.stline'), nm = line.querySelector('[data-sname]').outerHTML;
     line.innerHTML = nm + storeBar(i, true);
     line.querySelector('[data-sname]').onclick = () => showStoreForm(r, i);
@@ -2534,6 +2555,7 @@
     t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 5000);
     $('#stUndo').onclick = () => { t.hidden = true; storeStep(r, i, el, -d, true); };
   }
+  const storeUpd = i => (i.updatedBy ? 'Updated by ' + i.updatedBy + (i.updated ? ' · ' + i.updated : '') : i.updated ? 'Updated ' + i.updated : '');
   let storeSort = false;                                                    // ↕️ Reorder mode: ▲ ▼ in place of − / +
   async function renderBuildingStore(tower) {
     const r = await api('buildingStore', { tower });
@@ -2544,7 +2566,7 @@
         <div class="stline"><span class="stname" data-sname>${esc(i.icon)} ${esc(i.name)}</span>${storeSort
           ? `<span class="stbar"></span><button class="stbtn" data-mv="-1" aria-label="Move up">▲</button><button class="stbtn" data-mv="1" aria-label="Move down">▼</button>`
           : storeBar(i, r.canManage)}</div>
-        <div class="muted" style="font-size:12px;margin-top:2px">${i.notes ? esc(i.notes) + ' · ' : ''}<span data-supd>🕒 ${esc(i.updated || '–')}</span></div></div>`;
+        <div class="muted" style="font-size:12px;margin-top:2px">${i.notes ? esc(i.notes) + ' · ' : ''}<span data-supd>${esc(storeUpd(i))}</span></div></div>`;
     view.innerHTML = bldTop(tower) + `
       ${r.canManage ? `<div class="row" style="gap:8px;margin-bottom:12px">${storeSort ? '<span class="muted">Move items with ▲ ▼, then tap Done.</span><button class="btn small" id="stSort">✅ Done</button>'
         : `<button class="btn add-btn" id="stAdd" style="margin:0;flex:1">➕ Add an item</button>${r.items.length > 1 ? '<button class="btn small secondary" id="stSort">↕️ Reorder</button>' : ''}`}</div>` : ''}

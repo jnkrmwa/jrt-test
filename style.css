@@ -186,7 +186,10 @@ a.btn { text-decoration: none; text-align: center; }
 .tcard .tfoot > span:first-child { flex: 1 1 auto; } .tcard .tst { color: var(--d); font-weight: 600; }
 .tav { width: 22px; height: 22px; border-radius: 50%; background: var(--c); color: #fff; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .tav.none { background: #fee2e2; color: #991b1b; font-size: 11px; } .tcard.s-cancel .tav.none, .tcard.s-done .tav.none { background: #e5e7eb; color: #374151; }
-.tcard .twho { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
+.tcard .twho { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.tnm { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: #dbeafe; color: #1e3a8a; white-space: nowrap; }
+.tnm.me { background: #1e3a8a; color: #fff; } .tnm.none { background: #fee2e2; color: #991b1b; }
+.tcard.s-done .tnm, .tcard.s-cancel .tnm { background: #e5e7eb; color: #374151; }
 .tmodal .task.open { background: #fff; }
 .card.nnew { border-left: 4px solid var(--ok); }
 .nshort:not(.nopen) .ntext { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
