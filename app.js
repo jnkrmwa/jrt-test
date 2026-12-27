@@ -702,7 +702,7 @@
           : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}`}
         ${guard ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:8px">
           <button class="btn small ${r.matches.length ? 'secondary' : 'bad'}" id="vSec">📞 Call security</button>
-          ${(r.watch || []).map(w => `<a class="btn small secondary" href="tel:${esc(w.phone)}" style="text-decoration:none">📞 Call ${esc(w.name)}</a>`).join('')}</div>`}
+          ${(r.watch || []).map(w => `<a class="btn small secondary" href="tel:${esc(w.phone)}" style="text-decoration:none">📞 Call watchman${r.watch.length > 1 ? ' · ' + esc(w.name.split(/[\s(]/)[0]) : ''}</a>`).join('')}</div>`}
         <div class="err" id="vErr"></div></div>`;
       let reason = '';
       res.querySelectorAll('[data-why]').forEach(c => c.onclick = () => { reason = c.dataset.why; res.querySelectorAll('[data-why]').forEach(x => x.classList.toggle('on', x === c)); });
