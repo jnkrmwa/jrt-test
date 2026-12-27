@@ -699,8 +699,10 @@
             <div>✅ <b>${esc(m.flat)}</b> · ${esc(m.name || '')}</div><div class="muted" style="font-size:13px">${esc(m.plate)} · ${esc(m.kindLabel)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>
             ${r.how !== 'exact' ? '<div class="hint">A close match - please check the number.</div>' : ''}
             <button class="btn small" data-vmove="${esc(m.id)}" style="margin-top:6px">📣 Ask the owner to move it</button></div>`).join('') + where
-          : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}
-             ${guard ? '' : '<button class="btn small bad" id="vSec" style="margin-top:6px">📞 Call security</button>'}`}
+          : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}`}
+        ${guard ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:8px">
+          <button class="btn small ${r.matches.length ? 'secondary' : 'bad'}" id="vSec">📞 Call security</button>
+          ${(r.watch || []).map(w => `<a class="btn small secondary" href="tel:${esc(w.phone)}" style="text-decoration:none">📞 Call ${esc(w.name)}</a>`).join('')}</div>`}
         <div class="err" id="vErr"></div></div>`;
       let reason = '';
       res.querySelectorAll('[data-why]').forEach(c => c.onclick = () => { reason = c.dataset.why; res.querySelectorAll('[data-why]').forEach(x => x.classList.toggle('on', x === c)); });
