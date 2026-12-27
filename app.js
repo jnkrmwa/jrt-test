@@ -765,13 +765,12 @@
             const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc).join(' ')).toLowerCase());
             const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
             if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="3">${r.none
-              ? `<button class="chip" data-tnoff="${esc(r.flat)}" title="Tap to undo">🚫 No vehicle</button>`
-              : `<span class="muted">⏳ Not registered</span> <button class="btn small secondary" data-tnone="${esc(r.flat)}" title="Mark: no vehicle">🚫</button>`}</td></tr></tbody>`;
+              ? '🚫 No vehicle' : '<span class="muted">⏳ Not registered</span>'}</td></tr></tbody>`;
             return `<tbody data-q="${q}">` + r.v.map((v, k) => `<tr>${k ? '' : fc(r.v.length)}<td style="white-space:nowrap"><b>${esc(v.plate)}</b></td>
               <td>${esc(v.kindLabel)}${v.desc ? `<div class="sub">${esc(v.desc)}</div>` : ''}</td>
               <td style="white-space:nowrap"><button class="btn small secondary" data-ted="${esc(v.id)}" title="Edit">✏️</button> <button class="btn small secondary" data-trm="${esc(v.id)}" title="Remove">✕</button></td></tr>`).join('') + '</tbody>';
           }).join('')}
-        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · 🚫 mark a flat as having no vehicle (tap 🚫 No vehicle to undo) · add for any flat with ➕ Add vehicle above</div></div>`;
+        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · 🚫 No vehicle = the flat said it has none · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
       $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tbody[data-q]').forEach(tb => { tb.hidden = q && !tb.dataset.q.includes(q); }); };
@@ -779,11 +778,9 @@
     if (allBox) {
       renderAll();
       allBox.onclick = async e => {
-        const b = e.target.closest('[data-ted],[data-trm],[data-tnone],[data-tnoff]'); if (!b) return;
+        const b = e.target.closest('[data-ted],[data-trm]'); if (!b) return;
         if (b.dataset.ted) return vEditFill(b.dataset.ted);
-        const call = b.dataset.trm ? ['vehicleRemove', { id: b.dataset.trm }, 'Remove this vehicle?', 'Removed']
-          : b.dataset.tnone ? ['vehicleNone', { on: true, flat: b.dataset.tnone }, 'Mark ' + b.dataset.tnone + ' as having no vehicle?', 'Marked ✅']
-          : ['vehicleNone', { on: false, flat: b.dataset.tnoff }, 'Undo "No vehicle" for ' + b.dataset.tnoff + '?', 'Undone'];
+        const call = ['vehicleRemove', { id: b.dataset.trm }, 'Remove this vehicle?', 'Removed'];
         if (!confirm(call[2])) return;
         b.disabled = true;
         try { await api(call[0], call[1]); toast(call[3]); openVehicles(guard); } catch (x) { toast(x.message); b.disabled = false; }
