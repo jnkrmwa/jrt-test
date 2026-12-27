@@ -340,7 +340,7 @@
         + (notices.length > 3 ? '<button class="btn secondary" id="allNotices" style="margin-top:-4px;margin-bottom:12px">See all notices</button>' : '')
         : '<div class="card muted">No notices.</div>'}
       ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
-      <button class="btn secondary" id="homeVeh" style="width:100%;margin-bottom:12px">🚗 Whose vehicle? · My vehicles</button>
+      <button class="btn secondary" id="homeVeh" style="width:100%;margin-bottom:12px">🚗 Vehicles</button>
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allNotices')) $('#allNotices').onclick = () => show('notices');
