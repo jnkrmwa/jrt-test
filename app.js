@@ -2555,7 +2555,7 @@
     t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 5000);
     $('#stUndo').onclick = () => { t.hidden = true; storeStep(r, i, el, -d, true); };
   }
-  const storeUpd = i => (i.updatedBy ? 'Updated by ' + i.updatedBy + (i.updated ? ' · ' + i.updated : '') : i.updated ? 'Updated ' + i.updated : '');
+  const storeUpd = i => (i.updated || '') + (i.updatedBy ? (i.updated ? ' · ' : '') + 'by ' + i.updatedBy : '');
   let storeSort = false;                                                    // ↕️ Reorder mode: ▲ ▼ in place of − / +
   async function renderBuildingStore(tower) {
     const r = await api('buildingStore', { tower });
