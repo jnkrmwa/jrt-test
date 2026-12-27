@@ -746,7 +746,7 @@
     const renderAll = () => {
       const st = (d.status || []), t = st.some(s => s.tower === vAllT) ? vAllT : (st.some(s => s.tower === me.tower) ? me.tower : (st[0] || {}).tower);
       const s = st.find(x => x.tower === t); if (!s) { allBox.innerHTML = ''; return; }
-      vAllT = t;
+      vAllT = t; allBox.dataset.tower = t;                       // Tower 1 blue, Tower 2 green - as Admin > Members
       const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
       const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [] }, r)).map(r => Object.assign(r, { st: r.v.length ? 'reg' : 'miss' }));
       const n = k => rows.filter(r => r.st === k).length;
