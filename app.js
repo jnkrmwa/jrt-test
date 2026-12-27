@@ -2101,7 +2101,7 @@
         `<button class="chip ${bldTSort === k ? 'on' : ''}" data-tsort="${k}">${l}</button>`).join('')}</div>
       ${list.length ? (bldTSort === 'person' ? lanes(list) : `<div class="tlane"><div class="tgrid">${list.slice().sort(bldTSort === 'task'
           ? (a, b) => String(a.title).localeCompare(String(b.title))
-          : (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due || '').localeCompare(String(b.due || '')) || String(a.title).localeCompare(String(b.title))).map(tile).join('')}</div></div>`) :
+          : (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(b.due || '').localeCompare(String(a.due || '')) || String(a.title).localeCompare(String(b.title))).map(tile).join('')}</div></div>`) :
         tq ? `<div class="card muted">No task matches “${esc(bldTQ)}”${bldTF !== 'all' ? ' here - try 📚 All' : ''}.</div>` : `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
       <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done · date = target · the circle = flat of the person doing it · 🚩 late · 🔥 urgent · ⚠️ reported · 🙋 volunteers wanted · 🔄 your turn · 🤝 someone asks you. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
     bindBldTop();
