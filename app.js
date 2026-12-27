@@ -674,7 +674,7 @@
         ${d.mine.length ? `<div class="list">${d.mine.map(v => vline(v, 'mine')).join('')}</div>` : d.noVehicle
           ? '<div>🚫 <b>No vehicle</b> - marked for your flat. <button class="btn small secondary" id="vNoneOff">Undo</button></div><div class="hint">Got one? Add it below.</div>'
           : '<div class="muted">No vehicles yet - add yours, so neighbours can reach you when it blocks the way.</div><button class="btn small secondary" id="vNoneOn" style="margin-top:6px">🚫 We have no vehicle</button>'}
-        <details style="margin-top:8px" ${d.mine.length || d.noVehicle ? '' : 'open'}><summary><b>➕ Add a vehicle</b></summary>
+        <details style="margin-top:8px" ${d.mine.length || d.noVehicle ? '' : 'open'}><summary><b>➕ Add vehicle</b></summary>
           <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
           <label for="vaK">Type</label>${kindSel('vaK')}
           <label for="vaD">Colour / model (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
