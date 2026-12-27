@@ -652,7 +652,7 @@
   // photo of the number plate (read on the server by Google OCR) or the typed number -> the flat + name; ask the owner to
   // move it (WhatsApp + popup, the owner's number never shown) or tell security about an unregistered vehicle.
   // Below: My vehicles (each flat keeps its own); association / admins: all vehicles of the tower.
-  let vehLast = null;
+  let vehLast = null, vAllF = 'all', vAllT = '';                // 📋 All vehicles (admins): filter + tower, kept across reloads
   const VEH_LOOKUP = false;        // "Whose vehicle?" hidden until all flats register (user 2026-12-27); admins still see it. On: also VEH_LOOKUP_ON in Vehicles.js
   async function openVehicles(guard) {
     const look = VEH_LOOKUP || !!me.isAdmin;
@@ -681,16 +681,7 @@
           ${d.canPickFlat ? `<label for="vaF">Flat</label><select id="vaF">${d.flats.map(f => `<option ${f === d.myFlat ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`
             : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
           <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button> <button class="btn secondary" id="vaCancel" style="margin-top:6px" hidden>Cancel</button></details></div>
-      ${d.canManage ? `<details class="card"><summary><b>📋 All vehicles (${d.all.length})</b> <span class="muted">admin</span></summary>
-        ${(d.status || []).map(s => `<div class="item" style="margin-top:6px"><b>${towerName(s.tower)}: ${s.done} of ${s.total} flats registered</b>${s.none ? ` <span class="muted">(${s.none} with no vehicle)</span>` : ''}
-          ${s.missing.length ? `<details style="margin-top:4px"><summary>⏳ Not registered yet (${s.missing.length})</summary><div class="list">${s.missing.map(m =>
-            `<div class="item row" style="padding:4px 0;gap:6px"><div style="flex:1">🏠 <b>${esc(m.flat)}</b> <span class="muted">· ${esc(m.name)}</span></div><button class="btn small secondary" data-vnone="${esc(m.flat)}" title="Mark: no vehicle">🚫</button></div>`).join('')}</div></details>` : ' ✅'}</div>`).join('')}
-        <div style="margin-top:6px">${(() => {                     // grouped by flat, in flat-number order (2026-12-27)
-          const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
-          const fl = Object.keys(by).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-          return fl.map(f => `<div style="margin-top:8px"><b>🏠 ${esc(f)}</b> <span class="muted">· ${esc(by[f][0].name || '')} · ${by[f].length}</span>
-            <div class="list">${by[f].map(v => vline(v, 'admin')).join('')}</div></div>`).join('') || '<div class="muted">None yet.</div>';
-        })()}</div></details>` : ''}`}
+      ${d.canManage ? `<h2>📋 All vehicles <span class="muted" style="font-size:14px">admin</span></h2><div id="vAll"></div>` : ''}`}
       ${look ? '' : '<p class="hint">Please add your vehicles (or tap 🚫 We have no vehicle). Soon you can find whose vehicle is blocking the way from a photo of its number plate.</p>'}
       <p class="hint" ${look ? '' : 'hidden'}>The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
     window.scrollTo(0, 0);
@@ -744,19 +735,58 @@
       e.target.value = '';
     };
     let vEdit = '';                                                   // admins: ✏️ fills the form above with that vehicle
-    view.querySelectorAll('[data-ved]').forEach(b => b.onclick = () => {
-      const v = d.all.find(x => x.id === b.dataset.ved); if (!v) return;
+    const vEditFill = id => {
+      const v = d.all.find(x => x.id === id); if (!v) return;
       vEdit = v.id; $('#vaP').value = v.plate; $('#vaK').value = v.kind; $('#vaD').value = v.desc;
       if ($('#vaF')) { if (![...$('#vaF').options].some(o => o.value === v.flat)) $('#vaF').add(new Option(v.flat, v.flat)); $('#vaF').value = v.flat; }
       const det = $('#vaP').closest('details'); det.open = true; det.querySelector('summary b').textContent = '✏️ Edit ' + v.plate + ' (' + v.flat + ')';
       $('#vaSave').textContent = 'Save changes'; $('#vaCancel').hidden = false; det.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    };
+    // 📋 All vehicles: one row per flat of the tower (Setup), like Admin > Members (user 2026-12-27)
+    const allBox = $('#vAll');
+    const renderAll = () => {
+      const st = (d.status || []), t = st.some(s => s.tower === vAllT) ? vAllT : (st.some(s => s.tower === me.tower) ? me.tower : (st[0] || {}).tower);
+      const s = st.find(x => x.tower === t); if (!s) { allBox.innerHTML = ''; return; }
+      vAllT = t;
+      const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
+      const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [], none: s.noneFlats.includes(r.flat) }, r))
+        .map(r => Object.assign(r, { st: r.v.length ? 'reg' : r.none ? 'none' : 'miss' }));
+      const n = k => rows.filter(r => r.st === k).length;
+      const f = [['all', 'All', rows.length], ['reg', 'Registered', n('reg')], ['none', 'No vehicle', n('none')], ['miss', 'Not registered', n('miss')]].filter(x => x[0] === 'all' || x[2]);
+      if (!f.some(x => x[0] === vAllF)) vAllF = 'all';
+      const shown = rows.filter(r => vAllF === 'all' || r.st === vAllF);
+      allBox.innerHTML = `${towerSeg(t, st.map(x => x.tower))}
+        <div class="hint" style="margin:4px 0">${s.done} of ${s.total} flats registered${s.none ? ' (' + s.none + ' with no vehicle)' : ''}</div>
+        <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
+        <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
+        <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
+          <thead><tr><th class="d">Flat</th><th>Name</th><th>Vehicles</th></tr></thead>
+          <tbody>${shown.map(r => `<tr data-q="${esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.desc).join(' ')).toLowerCase())}">
+            <td class="d"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td>${esc(r.name || '–')}</td>
+            <td>${r.v.length ? r.v.map(v => `<div class="row" style="gap:4px;justify-content:flex-start;flex-wrap:nowrap;margin:2px 0">
+                <span style="flex:1"><b>${esc(v.plate)}</b> <span title="${esc(v.kindLabel)}">${esc(v.kindLabel.split(' ')[0])}</span>${v.desc ? `<div class="sub">${esc(v.desc)}</div>` : ''}</span>
+                <button class="btn small secondary" data-ted="${esc(v.id)}" title="Edit">✏️</button><button class="btn small secondary" data-trm="${esc(v.id)}" title="Remove">✕</button></div>`).join('')
+              : r.none ? `<button class="chip" data-tnoff="${esc(r.flat)}" title="Tap to undo">🚫 No vehicle</button>`
+              : `<span class="muted">⏳ Not registered</span> <button class="btn small secondary" data-tnone="${esc(r.flat)}" title="Mark: no vehicle">🚫</button>`}</td></tr>`).join('')}</tbody>
+        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · 🚫 mark a flat as having no vehicle (tap 🚫 No vehicle to undo) · add for any flat with ➕ Add vehicle above</div></div>`;
+      allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
+      allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
+      $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tr[data-q]').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); }); };
+    };
+    if (allBox) {
+      renderAll();
+      allBox.onclick = async e => {
+        const b = e.target.closest('[data-ted],[data-trm],[data-tnone],[data-tnoff]'); if (!b) return;
+        if (b.dataset.ted) return vEditFill(b.dataset.ted);
+        const call = b.dataset.trm ? ['vehicleRemove', { id: b.dataset.trm }, 'Remove this vehicle?', 'Removed']
+          : b.dataset.tnone ? ['vehicleNone', { on: true, flat: b.dataset.tnone }, 'Mark ' + b.dataset.tnone + ' as having no vehicle?', 'Marked ✅']
+          : ['vehicleNone', { on: false, flat: b.dataset.tnoff }, 'Undo "No vehicle" for ' + b.dataset.tnoff + '?', 'Undone'];
+        if (!confirm(call[2])) return;
+        b.disabled = true;
+        try { await api(call[0], call[1]); toast(call[3]); openVehicles(guard); } catch (x) { toast(x.message); b.disabled = false; }
+      };
+    }
     if ($('#vaCancel')) $('#vaCancel').onclick = () => openVehicles(guard);
-    view.querySelectorAll('[data-vnone]').forEach(b => b.onclick = async () => {
-      if (!confirm('Mark ' + b.dataset.vnone + ' as having no vehicle?')) return;
-      b.disabled = true;
-      try { await api('vehicleNone', { on: true, flat: b.dataset.vnone }); toast('Marked ✅'); openVehicles(guard); } catch (e) { toast(e.message); b.disabled = false; }
-    });
     if ($('#vaSave')) $('#vaSave').onclick = async () => {
       const b = $('#vaSave'); b.disabled = true;
       try { await api('vehicleSave', { id: vEdit, plate: $('#vaP').value, kind: $('#vaK').value, desc: $('#vaD').value, flat: $('#vaF') ? $('#vaF').value : '' });
