@@ -660,9 +660,10 @@
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
     view.innerHTML = '<div class="spinner">Loading…</div>'; window.scrollTo(0, 0);   // opened from lower down the home page
     if (!guard) { try { d = await api('vehicles', {}); } catch (e) { toast(e.message); } }
-    const vline = (v, edit) => `<div class="item row" style="gap:6px"><div style="flex:1"><b>${esc(v.plate)}</b> <span class="muted">${esc(v.kindLabel)}</span>
-        ${v.desc ? `<div class="muted" style="font-size:13px">${esc(v.desc)}</div>` : ''}${edit === 'all' || edit === 'view' ? `<div class="muted" style="font-size:13px">🏠 ${esc(v.flat)} · ${esc(v.name || '')}</div>` : ''}</div>
-        ${edit === 'admin' ? `<button class="btn small secondary" data-ved="${esc(v.id)}" title="Edit">✏️</button>` : ''}${edit === 'view' ? '' : edit ? `<button class="btn small secondary" data-vrm="${esc(v.id)}" title="Remove">✕</button>` : ''}</div>`;
+    // one line per vehicle (user 2026-12-27): number · type · model, ✕ to remove
+    const vline = (v, edit) => `<div class="item row" style="gap:6px;padding:6px 0;flex-wrap:nowrap"><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+        <b>${esc(v.plate)}</b> ${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}${edit === 'view' ? ` <span class="muted">· 🏠 ${esc(v.flat)}</span>` : ''}</div>
+        ${edit === 'mine' ? `<button class="linkbtn" data-vrm="${esc(v.id)}" title="Remove" style="float:none;font-size:17px;padding:0 6px">✕</button>` : ''}</div>`;
     const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
     view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'Whose vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
       <div class="card" style="margin-top:10px" ${look ? '' : 'hidden'}>${look && !VEH_LOOKUP ? '<div class="hint" style="margin:0 0 6px">👑 Admins only for now - hidden for residents until all flats register.</div>' : ''}
