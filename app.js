@@ -2009,7 +2009,7 @@
       .concat((t.comments || []).map(c => c.text + ' ' + wh(c.by))).join(' ').toLowerCase().includes(tq));
     const groups = {
       active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && (!t.assigned || t.helperFree)),
-      mine: r.tasks.filter(t => act(t) && (t.mine || (t.createdBy && t.createdBy.login === r.me))), done: r.tasks.filter(t => !act(t)), all: r.tasks,
+      mine: r.tasks.filter(t => act(t) && t.mine),   // assigned to me (or the 2nd person) only - not tasks I created / reported (user 2026-12-27) done: r.tasks.filter(t => !act(t)), all: r.tasks,
     };
     const order = t => (t.overdue ? 0 : 1) * 10 + (t.urgent ? 0 : 1) * 5 + (t.due ? 0 : 1);
     // cards: nobody yet (red), in progress (orange), done (green), cancelled (grey) - in that order
