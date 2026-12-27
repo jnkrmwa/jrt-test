@@ -149,6 +149,8 @@ main { padding-bottom: calc(var(--tabs-h, 64px) + 24px); }
 .stbtn:active { background: #e5e7eb; }
 .stnum { flex: 0 0 auto; min-width: 38px; text-align: right; font-weight: 800; font-size: 17px; } .stnum small { font-size: 12px; color: #6b7280; font-weight: 600; }
 .stnum.bad { color: var(--bad); }
+.fgroup { display: inline-flex; flex-wrap: wrap; gap: 6px; padding: 4px; border: 2px solid #f59e0b; border-radius: 16px; background: #fffbeb; }   /* filter chips that belong together */
+.fgroup.g2 { border-color: #2563eb; background: #eff6ff; }
 .seg.bseg button { padding: 8px 2px; font-size: 14px; }   /* Building: 4 sections in one row */
 .seg.wrap button { flex: 1 1 30%; font-size: 14px; }
 .seg.admseg button { white-space: nowrap; padding: 8px 4px; }   /* Admin: 6 sections in 2 rows of 3 */
