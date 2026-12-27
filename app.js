@@ -340,6 +340,7 @@
         + (notices.length > 3 ? '<button class="btn secondary" id="allNotices" style="margin-top:-4px;margin-bottom:12px">See all notices</button>' : '')
         : '<div class="card muted">No notices.</div>'}
       ${me.building ? '<button class="btn secondary" id="homeReport" style="width:100%;margin-bottom:12px">⚠️ Report a problem in the building</button>' : ''}
+      <button class="btn secondary" id="homeVeh" style="width:100%;margin-bottom:12px">🚗 Whose vehicle? · My vehicles</button>
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allNotices')) $('#allNotices').onclick = () => show('notices');
@@ -349,6 +350,7 @@
       b.onclick = () => { const open = card.classList.toggle('nopen'); b.textContent = open ? 'Show less ▴' : 'Read more ▾'; };
     });
     if ($('#homeReport')) $('#homeReport').onclick = () => { bldSec = 'tasks'; bldReportNow = true; show('building'); };
+    $('#homeVeh').onclick = () => openVehicles(false);
     [['swyes', 'swapYes', '🙏 Thank you! The task is yours.'], ['swno', 'swapNo', 'OK - they are told']].forEach(([k, op, msg]) =>
       view.querySelectorAll('[data-' + k + ']').forEach(b => b.onclick = async () => { b.disabled = true;
         try { await api('buildingTaskAction', { id: b.dataset[k], op }); toast(msg); } catch (e) { toast(e.message); }
@@ -644,6 +646,97 @@
       m.onclick = () => { m.remove(); URL.revokeObjectURL(url); };
       document.body.appendChild(m);
     } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+  }
+
+  // ---------------------------------------------------------------- 🚗 Whose vehicle? (2026-12-27)
+  // photo of the number plate (read on the server by Google OCR) or the typed number -> the flat + name; ask the owner to
+  // move it (WhatsApp + popup, the owner's number never shown) or tell security about an unregistered vehicle.
+  // Below: My vehicles (each flat keeps its own); association / admins: all vehicles of the tower.
+  let vehLast = null;
+  async function openVehicles(guard) {
+    const back = () => (guard ? startGuard() : show('home'));
+    let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    if (!guard) { try { d = await api('vehicles', {}); } catch (e) { toast(e.message); } }
+    const vline = (v, edit) => `<div class="item row" style="gap:6px"><div style="flex:1"><b>${esc(v.plate)}</b> <span class="muted">${esc(v.kindLabel)}</span>
+        ${v.desc ? `<div class="muted" style="font-size:13px">${esc(v.desc)}</div>` : ''}${edit === 'all' || edit === 'view' ? `<div class="muted" style="font-size:13px">🏠 ${esc(v.flat)} · ${esc(v.name || '')}</div>` : ''}</div>
+        ${edit === 'view' ? '' : edit ? `<button class="btn small secondary" data-vrm="${esc(v.id)}" title="Remove">✕</button>` : ''}</div>`;
+    const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
+    view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 Whose vehicle?</h1><button class="btn small secondary" id="vBack">← Back</button></div>
+      <div class="card" style="margin-top:10px">
+        <p class="muted" style="margin:0 0 8px">Take a photo of the <b>number plate</b>, or type the number (the last 4 digits are enough).</p>
+        <label class="btn" style="display:block;text-align:center">📷 Photo of the number plate<input type="file" id="vPh" accept="image/*" capture="environment" hidden></label>
+        <div class="row" style="gap:6px;margin-top:8px"><input id="vNo" maxlength="14" placeholder="e.g. TS09AB1234 or 1234" style="flex:1;text-transform:uppercase"><button class="btn small" id="vFind">🔍 Find</button></div>
+        <div id="vRes"></div></div>
+      ${guard ? '' : `<h2>🏠 My vehicles${d.myFlat ? ' · ' + esc(d.myFlat) : ''}</h2><div class="card">
+        ${d.mine.length ? `<div class="list">${d.mine.map(v => vline(v, 'mine')).join('')}</div>` : '<div class="muted">No vehicles yet - add yours, so neighbours can reach you when it blocks the way.</div>'}
+        <details style="margin-top:8px" ${d.mine.length ? '' : 'open'}><summary><b>➕ Add a vehicle</b></summary>
+          <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
+          <label for="vaK">Type</label>${kindSel('vaK')}
+          <label for="vaD">Colour / model (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
+          ${d.canPickFlat ? `<label for="vaF">Flat</label><select id="vaF">${d.flats.map(f => `<option ${f === d.myFlat ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`
+            : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
+          <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button></details></div>
+      ${d.canManage ? `<details class="card"><summary><b>📋 All vehicles (${d.all.length})</b> <span class="muted">admin</span></summary>
+        <div style="margin-top:6px">${(() => {                     // grouped by flat, in flat-number order (2026-12-27)
+          const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
+          const fl = Object.keys(by).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+          return fl.map(f => `<div style="margin-top:8px"><b>🏠 ${esc(f)}</b> <span class="muted">· ${esc(by[f][0].name || '')} · ${by[f].length}</span>
+            <div class="list">${by[f].map(v => vline(v, 'mine')).join('')}</div></div>`).join('') || '<div class="muted">None yet.</div>';
+        })()}</div></details>` : ''}`}
+      <p class="hint">The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Unknown vehicles can be reported to security.</p>`;
+    $('#vBack').onclick = back;
+    const res = $('#vRes');
+    const showRes = r => {
+      vehLast = r;
+      const where = `<input id="vWhere" maxlength="150" placeholder="Where? e.g. across the way near the lift" style="margin-top:8px">`;
+      res.innerHTML = `<div class="card" style="margin:10px 0 0;border-left:4px solid ${r.matches.length ? 'var(--ok)' : 'var(--bad)'}">
+        <div>${r.read ? '📷 Read from the photo: ' : '🔍 '}<b>${esc(r.plate)}</b>${r.read && !r.sure ? ' <span class="chip warn">check it</span>' : ''}</div>
+        ${r.read && !r.sure ? '<div class="hint">If a letter is wrong, type the right number above and tap Find.</div>' : ''}
+        ${r.matches.length ? r.matches.map(m => `<div class="item" style="margin-top:6px">
+            <div>✅ <b>${esc(m.flat)}</b> · ${esc(m.name || '')}</div><div class="muted" style="font-size:13px">${esc(m.plate)} · ${esc(m.kindLabel)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>
+            ${r.how !== 'exact' ? '<div class="hint">A close match - please check the number.</div>' : ''}
+            <button class="btn small" data-vmove="${esc(m.id)}" style="margin-top:6px">📣 Ask the owner to move it</button></div>`).join('') + where
+          : `<div style="margin-top:6px">⚠️ <b>Not registered</b> with any flat - maybe a visitor or an outsider.</div>${where}
+             <button class="btn small bad" id="vSec" style="margin-top:6px">🚨 Tell security</button>`}
+        <div class="err" id="vErr"></div></div>`;
+      res.querySelectorAll('[data-vmove]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try { await api('vehicleNotify', { lookupId: r.lookupId, op: 'move', vehicleId: b.dataset.vmove, where: $('#vWhere').value });
+          b.textContent = '✅ Owner asked (WhatsApp)'; toast('The owner got a WhatsApp and a popup'); }
+        catch (e) { $('#vErr').textContent = e.message; b.disabled = false; }
+      });
+      if ($('#vSec')) $('#vSec').onclick = async () => {
+        const b = $('#vSec'); b.disabled = true;
+        try { await api('vehicleNotify', { lookupId: r.lookupId, op: 'security', where: $('#vWhere').value });
+          b.textContent = '✅ Security told'; toast('Security and the association are told'); }
+        catch (e) { $('#vErr').textContent = e.message; b.disabled = false; }
+      };
+    };
+    const find = async (data, b) => {
+      res.innerHTML = '<div class="spinner" style="margin-top:10px">' + (data.photo ? 'Reading the number plate…' : 'Looking…') + '</div>';
+      if (b) b.disabled = true;
+      try { showRes(await api('vehicleLookup', data)); }
+      catch (e) { res.innerHTML = `<div class="err" style="margin-top:10px">${esc(e.message)}</div>`; }
+      finally { if (b) b.disabled = false; }
+    };
+    $('#vFind').onclick = () => { const n = $('#vNo').value.trim(); if (!n) return toast('Type the number, or take a photo'); find({ plate: n }, $('#vFind')); };
+    $('#vNo').onkeydown = e => { if (e.key === 'Enter') $('#vFind').onclick(); };
+    $('#vPh').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const p = await shrinkImage(f); find({ photo: { mime: p.mime, data: p.data } }); } catch (x) { toast(x.message); }
+      e.target.value = '';
+    };
+    if ($('#vaSave')) $('#vaSave').onclick = async () => {
+      const b = $('#vaSave'); b.disabled = true;
+      try { await api('vehicleSave', { plate: $('#vaP').value, kind: $('#vaK').value, desc: $('#vaD').value, flat: $('#vaF') ? $('#vaF').value : '' });
+        toast('Saved ✅'); openVehicles(guard); }
+      catch (e) { $('#vaErr').textContent = e.message; b.disabled = false; }
+    };
+    view.querySelectorAll('[data-vrm]').forEach(b => b.onclick = async () => {
+      if (!confirm('Remove this vehicle?')) return;
+      try { await api('vehicleRemove', { id: b.dataset.vrm }); toast('Removed'); openVehicles(guard); } catch (e) { toast(e.message); }
+    });
   }
 
   // ---------------------------------------------------------------- add expense
@@ -3131,7 +3224,9 @@
         <div>${gateLine(x, true)}</div><button class="btn small ok" data-col="${esc(x.id)}"><span class="ge">🤝</span> Handed over</button></div>`).join('')}</div>` : ''}
       <h2>Today</h2>
       ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
+      <button class="btn secondary" id="gVeh" style="margin-bottom:8px"><span class="ge">🚗</span> Whose vehicle?</button>
       <button class="btn secondary" id="gRef"><span class="ge">🔄</span> Refresh</button>`;
+    $('#gVeh').onclick = () => openVehicles(true);
     $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
     $('#gRef').onclick = guardHome;
     $('#gCode').onclick = guardCode;
