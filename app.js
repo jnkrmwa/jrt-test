@@ -2263,7 +2263,7 @@
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
       ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button><button class="btn secondary" id="tTeam" style="width:100%;margin-top:8px">👥 Team activity</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
-      <div class="filters" style="margin-top:10px"><span class="fgroup">${wchip('all', '👥 All')}${wchip('help', '🙋 Nobody')}${wchip('mine', '👤 Mine')}</span><span class="fgroup g2">${chip('all', '📚 All')}${chip('active', '📋 Open')}${chip('done', '✅ Done')}</span></div>
+      <div class="filters" style="margin-top:10px"><span class="fgroup">${wchip('all', '👥 All')}${wchip('mine', '👤 Mine')}${wchip('help', '🙋 Nobody')}</span><span class="fgroup g2">${chip('all', '📚 All')}${chip('active', '📋 Open')}${chip('done', '✅ Done')}</span></div>
       <input id="tQ" placeholder="🔍 Search tasks (title, name, comment…)" value="${esc(bldTQ)}" style="margin:8px 0 6px">
       <div class="filters" style="margin-top:2px"><span class="muted" style="font-size:13px;align-self:center">Sort:</span>${[['person', '👤 Assignee'], ['task', '📋 Task'], ['due', '📅 Target date']].map(([k, l]) =>
         `<button class="chip ${bldTSort === k ? 'on' : ''}" data-tsort="${k}">${l}</button>`).join('')}</div>
