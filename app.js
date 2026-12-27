@@ -2751,7 +2751,7 @@
       ${sugg.length ? `<div class="filters" style="margin:0 0 6px">${sugg.map((s, k) => `<button type="button" class="chip" data-sg="${k}">${s[0]} ${esc(s[1])}</button>`).join('')}</div>` : ''}
       <div class="row" style="gap:6px"><div style="width:70px"><label for="oI">Icon</label><input id="oI" maxlength="4" value="${esc(i ? i.icon : '📦')}"></div>
         <div style="flex:1"><label for="oN">Item</label><input id="oN" maxlength="60" value="${esc(i ? i.name : '')}" placeholder="e.g. Corridor bulb"></div></div>
-      <label class="row" style="gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="oB" style="width:auto" ${i && i.both ? 'checked' : ''}> 🏢 Both towers (shared - shows in Tower 1 and Tower 2)</label>
+      <label style="display:flex;justify-content:flex-start;align-items:center;gap:8px;margin-top:8px;cursor:pointer"><input type="checkbox" id="oB" style="width:auto;margin:0" ${i && i.both ? 'checked' : ''}>🏢 Both towers</label>
       ${i ? '' : `<label for="oQ">How many are there now</label><input id="oQ" type="number" min="0" value="0">`}
       <label>Show as</label><div class="filters" id="oS" style="margin:0">${[['boxes', '🔲 Boxes'], ['meter', '⛽ Meter'], ['count', '🔢 Just the number']].map(([k, l]) =>
         `<button type="button" class="chip ${(i ? i.style : 'boxes') === k ? 'on' : ''}" data-sty="${k}">${l}</button>`).join('')}</div>
