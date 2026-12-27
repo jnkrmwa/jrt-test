@@ -356,7 +356,7 @@
         try { await api('buildingTaskAction', { id: b.dataset[k], op }); toast(msg); } catch (e) { toast(e.message); }
         show('home'); }));
     view.querySelectorAll('[data-mytask]').forEach(el => {
-      el.onclick = () => { bldSec = 'tasks'; bldTF = 'active'; bldOpenTask = el.dataset.mytask; expTower = me.tower; show('building'); };
+      el.onclick = () => { bldSec = 'tasks'; bldTF = 'active'; bldTW = 'all'; bldOpenTask = el.dataset.mytask; expTower = me.tower; show('building'); };
       el.onkeydown = e => { if (e.key === 'Enter') el.onclick(); };
     });
     bindRequestButtons(() => show('home'));
@@ -2146,7 +2146,7 @@
 
   // ---- Building step 2: Tasks
   const isoToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // today in India
-  let bldTF = 'active', bldOpenTask = '', bldReportNow = false;
+  let bldTF = 'active', bldTW = 'all', bldOpenTask = ''   /* bldTW: who (all / help / mine), bldTF: status (active / done / all) - two choices (user 2026-12-27) */, bldReportNow = false;
   const bldLaneShut = new Set();
   const bldPhotoCache = {};                                                // task photos already loaded: {comment id: data url}                                           // person lanes folded on the Tasks page
   // 🗃️ Store room: association / committee members of the tower and admins only (= server bldCanEdit)
@@ -2172,16 +2172,19 @@
     const tq = bldTQ.trim().toLowerCase(), wh = w => (w ? (w.label || '') + ' ' + (w.name || '') : '');
     if (tq) r.tasks = r.tasks.filter(t => [t.title, t.details, t.statusLabel, t.dueDay, wh(t.assigned), wh(t.helper), wh(t.createdBy)]
       .concat((t.comments || []).map(c => c.text + ' ' + wh(c.by))).join(' ').toLowerCase().includes(tq));
-    const groups = {
-      active: r.tasks.filter(act), help: r.tasks.filter(t => act(t) && (!t.assigned || t.helperFree)),
-      mine: r.tasks.filter(t => act(t) && t.mine), /* assigned to me (or the 2nd person) only, not tasks I created (user 2026-12-27) */ done: r.tasks.filter(t => !act(t)), all: r.tasks,
-    };
+    // who: everyone / nobody on it yet / mine (assigned to me or the 2nd person, not tasks I created); status: open / done / all
+    const whoF = { all: () => true, help: t => !t.assigned || (act(t) && t.helperFree), mine: t => t.mine };
+    const statF = { active: act, done: t => !act(t), all: () => true };
+    if (!whoF[bldTW]) bldTW = 'all';
+    if (!statF[bldTF]) bldTF = 'active';
+    const groups = { [bldTF]: r.tasks.filter(t => whoF[bldTW](t) && statF[bldTF](t)) };
     const order = t => (t.overdue ? 0 : 1) * 10 + (t.urgent ? 0 : 1) * 5 + (t.due ? 0 : 1);
     // cards: nobody yet (red), in progress (orange), done (green), cancelled (grey) - in that order
     const stat = t => (act(t) ? (t.assigned ? 'doing' : 'open') : t.status === 'done' ? 'done' : 'cancel');
     const rank = t => ['open', 'doing', 'done', 'cancel'].indexOf(stat(t));
     const list = groups[bldTF].slice().sort((a, b) => rank(a) - rank(b) || (act(a) ? order(a) - order(b) || (a.due || '').localeCompare(b.due || '') || b.ts - a.ts : b.ts - a.ts));
-    const chip = (k, l) => `<button class="chip ${bldTF === k ? 'on' : ''}" data-tf="${k}">${l} (${groups[k].length})</button>`;
+    const chip = (k, l) => `<button class="chip ${bldTF === k ? 'on' : ''}" data-tf="${k}">${l} (${r.tasks.filter(t => whoF[bldTW](t) && statF[k](t)).length})</button>`;
+    const wchip = (k, l) => `<button class="chip ${bldTW === k ? 'on' : ''}" data-tw="${k}">${l} (${r.tasks.filter(t => whoF[k](t) && statF[bldTF](t)).length})</button>`;
     const who = w => w ? esc(w.label) : '';
     const card = t => {
       const open = true;                                                    // the full task: in the popup
@@ -2260,17 +2263,18 @@
       `${r.canManage ? '<button class="btn add-btn" id="tAdd">➕ New task</button>' : ''}
       ${r.canTemplates ? '<button class="btn secondary" id="tTpl" style="width:100%;margin-top:8px">📋 Task Templates</button><button class="btn secondary" id="tTeam" style="width:100%;margin-top:8px">👥 Team activity</button>' : ''}
       ${r.canHelp ? `<button class="btn ${r.canManage ? 'secondary' : 'add-btn'}" id="tReport" style="width:100%;margin-top:8px">⚠️ Report a problem</button>${r.canManage ? '' : '<div class="hint">Something broken or not working (a corridor light, a leak, the lift)? Report it - the association and committee members get a popup, and you get one when it is fixed.</div>'}` : ''}
-      <div class="filters" style="margin-top:10px"><span class="fgroup">${chip('help', '🙋 Nobody yet')}${chip('mine', '👤 Mine')}</span><span class="fgroup g2">${chip('active', '📋 Open')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</span></div>
+      <div class="filters" style="margin-top:10px"><span class="fgroup">${wchip('all', '👥 All')}${wchip('help', '🙋 Nobody yet')}${wchip('mine', '👤 Mine')}</span><span class="fgroup g2">${chip('active', '📋 Open')}${chip('done', '✅ Done')}${chip('all', '📚 All')}</span></div>
       <input id="tQ" placeholder="🔍 Search tasks (title, name, comment…)" value="${esc(bldTQ)}" style="margin:8px 0 6px">
       <div class="filters" style="margin-top:2px"><span class="muted" style="font-size:13px;align-self:center">Sort:</span>${[['person', '👤 Assignee'], ['task', '📋 Task'], ['due', '📅 Target date']].map(([k, l]) =>
         `<button class="chip ${bldTSort === k ? 'on' : ''}" data-tsort="${k}">${l}</button>`).join('')}</div>
       ${list.length ? (bldTSort === 'person' ? lanes(list) : `<div class="tlane"><div class="tgrid">${list.slice().sort(bldTSort === 'task'
           ? (a, b) => String(a.title).localeCompare(String(b.title))
           : (a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due || '').localeCompare(String(b.due || '')) || String(a.title).localeCompare(String(b.title))).map(tile).join('')}</div></div>`) :
-        tq ? `<div class="card muted">No task matches “${esc(bldTQ)}”${bldTF !== 'all' ? ' here - try 📚 All' : ''}.</div>` : `<div class="card muted">${{ active: 'No open tasks. 🎉', help: 'Every open task has someone on it. 👍', mine: 'Nothing for you right now.', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
+        tq ? `<div class="card muted">No task matches “${esc(bldTQ)}”${bldTF !== 'all' || bldTW !== 'all' ? ' here - try 👥 All and 📚 All' : ''}.</div>` : `<div class="card muted">${bldTW === 'help' ? 'Every task has someone on it. 👍' : bldTW === 'mine' ? (bldTF === 'done' ? 'Nothing of yours finished in the last 90 days.' : 'Nothing for you right now.') : { active: 'No open tasks. 🎉', done: 'Nothing finished in the last 90 days.', all: 'No tasks yet.' }[bldTF]}</div>`}
       <p class="hint">🟥 Nobody yet · 🟧 In progress · 🟩 Done · date = target · the circle = flat of the person doing it · 🚩 late · 🔥 urgent · ⚠️ reported · 🙋 volunteers wanted · 🔄 your turn · 🤝 someone asks you. Tap a task to see details and comments. Anyone in the tower can volunteer (🙋) and comment. Association members, committee members and admins add and assign tasks. Finished tasks show for 90 days.</p>`;
     bindBldTop();
     view.querySelectorAll('[data-tf]').forEach(b => b.onclick = () => { bldTF = b.dataset.tf; show('building'); });
+    view.querySelectorAll('[data-tw]').forEach(b => b.onclick = () => { bldTW = b.dataset.tw; show('building'); });
     let tqt = null;
     $('#tQ').oninput = e => { clearTimeout(tqt); tqt = setTimeout(() => { bldTQ = e.target.value; const pos = e.target.selectionStart;
       show('building').then(() => { const i = $('#tQ'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }); }, 400); };
@@ -2432,7 +2436,7 @@
           help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report,
           private: $('#kP') ? $('#kP').checked : undefined,
           people: $('#kW2') ? people : undefined, assignTo2: $('#kW2') ? (people === 2 ? $('#kW2').value : '') : undefined });
-        bldOpenTask = res.id; bldTF = 'active'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
+        bldOpenTask = res.id; bldTF = 'active'; bldTW = 'all'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
       } catch (e) { $('#kErr').textContent = e.message; b.disabled = false; }
     };
   }
