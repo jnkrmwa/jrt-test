@@ -755,7 +755,7 @@
       if (!f.some(x => x[0] === vAllF)) vAllF = 'all';
       const shown = rows.filter(r => vAllF === 'all' || r.st === vAllF);
       allBox.innerHTML = `${towerSeg(t, st.map(x => x.tower))}
-        <div class="hint" style="margin:4px 0">${s.done} of ${s.total} flats registered</div>
+        <div class="row" style="gap:8px;margin:4px 0"><span class="hint" style="margin:0">${s.done} of ${s.total} flats registered</span>${n('miss') ? `<button class="btn small" id="vRemind">📣 Remind not registered (${n('miss')})</button>` : ''}</div>
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members vtab">
@@ -771,6 +771,17 @@
         </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
+      if ($('#vRemind')) $('#vRemind').onclick = async () => {
+        const b = $('#vRemind'); b.disabled = true;
+        try {
+          const c = await api('vehicleRemind', { tower: t, dry: true });
+          const skip = [c.recent ? c.recent + ' reminded in the last 3 days' : '', c.noMobile ? c.noMobile + ' with no mobile in Setup' : ''].filter(Boolean).join(', ');
+          if (!c.toSend) { toast('Nobody to remind now' + (skip ? ' (' + skip + ')' : '')); b.disabled = false; return; }
+          if (!confirm('Send a WhatsApp to ' + c.toSend + ' flat' + (c.toSend > 1 ? 's' : '') + ' of ' + towerName(t) + ' asking them to register their vehicles?' + (skip ? '\n\nSkipped: ' + skip + '.' : '') + '\n\n(Tenant if the flat has one, else the owner.)')) { b.disabled = false; return; }
+          const x = await api('vehicleRemind', { tower: t });
+          toast('📣 ' + x.sent + ' WhatsApp reminder' + (x.sent > 1 ? 's' : '') + ' queued'); b.textContent = '✅ Reminded';
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
       $('#vAllQ').oninput = e => { const q = e.target.value.trim().toLowerCase(); allBox.querySelectorAll('tbody[data-q]').forEach(tb => { tb.hidden = q && !tb.dataset.q.includes(q); }); };
     };
     if (allBox) {
@@ -1836,6 +1847,7 @@
   }
   // open an app link (popup, WhatsApp, notice button) on its page; pages this login cannot see -> Home
   function openLink(link) {
+    if (link === 'vehicles' && !me.isSecurity) return openVehicles(false);   // 📣 register-your-vehicle WhatsApp
     const t = linkTab(link);
     const ok = [...(me.gate ? ['gate'] : []), ...(me.building ? ['building'] : []), 'home', 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank']
       .includes(t) && (t !== 'admin' || me.isAdmin) && (t !== 'bank' || me.canUploadStatement || me.canAutoPay) && !((me.isTenant || me.finance === false) && ['expenses', 'balance'].includes(t));
