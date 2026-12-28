@@ -2209,9 +2209,9 @@
           ${t.waMsg && act(t) && !me.isSecurity ? `<div class="okbox" style="margin:6px 0"><b>💬 Ready WhatsApp message</b>
             <div style="white-space:pre-wrap;font-size:13px;margin:4px 0;max-height:9em;overflow:auto">${esc(waFill(t.waMsg, t, r))}</div>
             <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
-              <a class="btn small" href="https://wa.me/?text=${encodeURIComponent(waFill(t.waMsg, t, r))}" target="_blank" rel="noopener">💬 Open WhatsApp</a>
               <button class="btn small secondary" data-wacopy>📋 Copy</button>
-              ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 ${t.assigned.login === r.me ? 'Send me' : 'Send to ' + who(t.assigned)}</button>` : ''}</div>
+              ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 ${t.assigned.login === r.me ? 'Send me' : 'Send to ' + who(t.assigned)}</button>` : ''}
+              <a class="btn small" href="https://wa.me/?text=${encodeURIComponent(waFill(t.waMsg, t, r))}" target="_blank" rel="noopener">💬 Open WhatsApp</a></div>
             ${t.assigned && (r.canManage || t.mine) ? '<div class="hint" style="margin:4px 0 0">📨 comes on WhatsApp in about a minute (sent by the app\'s phone).</div>' : ''}</div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
