@@ -1584,7 +1584,7 @@
     const types = [['', 'All'], ['login', '🔑 Logins'], ['expense', '🧾 Expenses'], ['admin', '🛠️ Admin'], ['notice', '📢 Notices'],
       ['bank', '🏦 Bank'], ['dues', '💰 Dues'], ['note', '📝 Notes'], ['fund', '🛕 Funds']];
     view.innerHTML = `
-      <h1>Admin · Activity</h1>${sub}
+      <div class="row"><h1 style="margin:0">Admin · Activity</h1><button class="btn small secondary" id="aRef" title="Refresh" aria-label="Refresh" style="font-size:18px">🔄</button></div>${sub}
       <div class="filters">${types.map(([v, l]) => `<button class="chip ${v === actType ? 'on' : ''}" data-at="${v}">${l}</button>`).join('')}</div>
       <div class="row" style="gap:8px;margin-bottom:10px"><input id="aQ" placeholder="Flat, name or word (e.g. 1-305, Bulbs)" value="${esc(actQ)}">
         <button class="btn small" id="aGo">Search</button></div>
@@ -1601,6 +1601,11 @@
     const go = () => { actQ = $('#aQ').value.trim(); show('admin'); };
     $('#aGo').onclick = go;
     $('#aQ').onkeydown = e => { if (e.key === 'Enter') go(); };
+    $('#aRef').onclick = () => {                                     // 🔄 fresh from the server now, not the copy kept on the phone (user 2026-12-28)
+      $('#aRef').disabled = true;
+      localStorage.removeItem(apiCKey('activity', { type: actType, q: actQ, days: actDays }));
+      show('admin').then(() => toast('Refreshed ✅'));
+    };
     if ($('#aMore')) $('#aMore').onclick = () => { actDays = actDays < 90 ? 90 : actDays < 365 ? 365 : 3650; show('admin'); };
   }
 
