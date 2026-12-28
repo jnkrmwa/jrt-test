@@ -2170,6 +2170,9 @@
 
   // random-pick task: marks who had a turn in this round (still selectable)
   const hadTurn = (t, m) => (t && (t.had || []).includes(m.login) ? ' ✔ had a turn' : '');
+  // 💬 a task's ready message with the fill-ins (2026-12-28): {date} {tower} {me} {who}
+  const waFill = (m, t, r) => String(m || '').replace(/\{date\}/gi, t.due ? new Date(t.due + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '___')
+    .replace(/\{tower\}/gi, towerName(r.tower)).replace(/\{me\}/gi, me.name || me.loginId).replace(/\{who\}/gi, t.assigned ? (t.assigned.name || t.assigned.label) : '___');
   async function renderBuildingTasks(tower) {
     const r = await api('buildingTasks', { tower });
     const act = t => t.status === 'open' || t.status === 'doing';
@@ -2203,6 +2206,12 @@
           ${t.details ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(t.details)}</div>` : ''}
           ${t.contact ? `<div class="row" style="gap:6px;margin:6px 0;justify-content:flex-start;flex-wrap:wrap"><a class="btn small" href="tel:${esc(t.contact.phone)}">📞 Call ${esc(t.contact.name)}</a>
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
+          ${t.waMsg && act(t) && !me.isSecurity ? `<div class="okbox" style="margin:6px 0"><b>💬 Ready WhatsApp message</b>
+            <div style="white-space:pre-wrap;font-size:13px;margin:4px 0;max-height:9em;overflow:auto">${esc(waFill(t.waMsg, t, r))}</div>
+            <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
+              <a class="btn small" href="https://wa.me/?text=${encodeURIComponent(waFill(t.waMsg, t, r))}" target="_blank" rel="noopener">💬 WhatsApp</a>
+              <button class="btn small secondary" data-wacopy>📋 Copy</button>
+              ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 Send to ${t.assigned.login === r.me ? 'me' : who(t.assigned)}</button>` : ''}</div></div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
           ${(t.claims || []).map(c => `<div class="claim ${c.state}">🧾 Expense ${rupees(c.amount)} · ${{ waiting: '⏳ waiting for approval', approved: '✅ approved – waiting for transfer', paid: '💸 paid', rejected: '❌ rejected' }[c.state]} · ${esc(c.by ? c.by.label : '')}</div>`).join('')}
@@ -2312,8 +2321,13 @@
     function bindTask(el) {
       const t = byId[el.dataset.task];
       el.querySelector('[data-tclose]').onclick = closeTask;
+      const wc = el.querySelector('[data-wacopy]');
+      if (wc) wc.onclick = async () => { const s = waFill(t.waMsg, t, r);
+        try { await navigator.clipboard.writeText(s); toast('Message copied ✅ - paste it in WhatsApp'); } catch (e) { prompt('Copy the message:', s); } };
       el.querySelectorAll('[data-top]').forEach(b => b.onclick = () => {
         const op = b.dataset.top;
+        if (op === 'waSend') return confirm('Send this ready message to ' + (t.assigned.login === r.me ? 'you' : t.assigned.label) + ' on WhatsApp, to forward it from their own number?') &&
+          act2({ id: t.id, op }, b, '📨 Sent - it comes in a minute on WhatsApp');
         if (op === 'edit') { drop(); return showTaskForm(r, t); }
         if (op === 'done') { closeTask(); return showTaskDone(r, t); }
         if (op === 'claim') {
@@ -2406,6 +2420,7 @@
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
+      ${r.canManage && !report ? `<label for="kM">💬 Ready WhatsApp message (optional)</label><textarea id="kM" maxlength="2000" rows="5" placeholder="${t && t.waMsg && !t.waOwn ? 'Empty = the repeating task’s message' : 'A message the member can send from their own WhatsApp'}">${esc(t ? t.waOwn || '' : '')}</textarea><div class="hint">Fill-ins: {date} = the target date · {tower} · {me} = the person sending it · {who} = the person doing the task</div>` : ''}
       <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${r.canManage && !report ? contactSelect('kC', r.contacts, t && t.contact) : ''}
       ${report ? '' : `<label for="kDue">🎯 Target date</label><input id="kDue" type="date" required value="${esc(t ? t.due : '')}" ${t && t.due && t.due < isoToday() ? '' : `min="${isoToday()}"`}>`}
@@ -2438,7 +2453,7 @@
       try {
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value, contactId: $('#kC') ? $('#kC').value : undefined,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
-          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report,
+          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report, waMsg: $('#kM') ? $('#kM').value : undefined,
           private: $('#kP') ? $('#kP').checked : undefined,
           people: $('#kW2') ? people : undefined, assignTo2: $('#kW2') ? (people === 2 ? $('#kW2').value : '') : undefined });
         bldOpenTask = res.id; bldTF = 'active'; bldTW = 'all'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
@@ -2483,6 +2498,7 @@
       box.innerHTML = `<h2 style="margin:0">${x ? 'Edit template' : 'New template'} · ${towerName(r.tower)}</h2>
         <label for="pT">What needs to be done</label><input id="pT" maxlength="120" value="${esc(x ? x.title : '')}" placeholder="e.g. Manjeera water tank cleaning">
         <label for="pD">Details (optional)</label><textarea id="pD" maxlength="2000" placeholder="Steps, who to call, usual cost…">${esc(x ? x.details : '')}</textarea>
+        <label for="pM">💬 Ready WhatsApp message (optional)</label><textarea id="pM" maxlength="2000" rows="6" placeholder="A message the member doing it can send from their own WhatsApp">${esc(x ? x.waMsg || '' : '')}</textarea><div class="hint">Fill-ins: {date} = the target date · {tower} · {me} = the person sending it · {who} = the person doing the task</div>
         <label for="pE">🔁 Repeat every</label>
         <div class="row" style="gap:8px"><input id="pE" type="number" inputmode="numeric" min="1" max="60" step="1" value="${x ? x.every : 1}" style="flex:1;min-width:0">
           <select id="pU" aria-label="Weeks or months" style="flex:2;min-width:0"><option value="week">week(s)</option><option value="month" ${x && x.unit === 'week' ? '' : 'selected'}>month(s)</option></select></div>
@@ -2581,7 +2597,7 @@
         b.disabled = true;
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked) });
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
