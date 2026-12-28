@@ -2211,7 +2211,8 @@
             <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
               <a class="btn small" href="https://wa.me/?text=${encodeURIComponent(waFill(t.waMsg, t, r))}" target="_blank" rel="noopener">💬 WhatsApp</a>
               <button class="btn small secondary" data-wacopy>📋 Copy</button>
-              ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 Send to ${t.assigned.login === r.me ? 'me' : who(t.assigned)}</button>` : ''}</div></div>` : ''}
+              ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 Send to ${t.assigned.login === r.me ? 'me' : who(t.assigned)}</button>` : ''}</div>
+            ${t.assigned && (r.canManage || t.mine) ? '<div class="hint" style="margin:4px 0 0">📨 comes on WhatsApp in about a minute (sent by the app\'s phone).</div>' : ''}</div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
           ${(t.claims || []).map(c => `<div class="claim ${c.state}">🧾 Expense ${rupees(c.amount)} · ${{ waiting: '⏳ waiting for approval', approved: '✅ approved – waiting for transfer', paid: '💸 paid', rejected: '❌ rejected' }[c.state]} · ${esc(c.by ? c.by.label : '')}</div>`).join('')}
@@ -2326,8 +2327,8 @@
         try { await navigator.clipboard.writeText(s); toast('Message copied ✅ - paste it in WhatsApp'); } catch (e) { prompt('Copy the message:', s); } };
       el.querySelectorAll('[data-top]').forEach(b => b.onclick = () => {
         const op = b.dataset.top;
-        if (op === 'waSend') return confirm('Send this ready message to ' + (t.assigned.login === r.me ? 'you' : t.assigned.label) + ' on WhatsApp, to forward it from their own number?') &&
-          act2({ id: t.id, op }, b, '📨 Sent - it comes in a minute on WhatsApp');
+        if (op === 'waSend') return confirm('Send this ready message to ' + (t.assigned.login === r.me ? 'you' : t.assigned.label) + ' on WhatsApp, to forward it from their own number?\n\nIt takes about a minute to arrive.') &&
+          act2({ id: t.id, op }, b, '📨 Sent - it comes on WhatsApp in about a minute');
         if (op === 'edit') { drop(); return showTaskForm(r, t); }
         if (op === 'done') { closeTask(); return showTaskDone(r, t); }
         if (op === 'claim') {
