@@ -2478,13 +2478,16 @@
       box.innerHTML = `<div class="row"><h2 style="margin:0">📋 Task Templates · ${towerName(r.tower)}</h2><button class="linkbtn" id="pX" aria-label="Close" style="font-size:24px">✕</button></div>
         <p class="hint">A template makes the task by itself, on the Saturday at least one week before its date. The association, the committee and the person assigned get a popup.</p>
         <button class="btn" id="pAdd">➕ New template</button>
-        ${d.templates.map(x => `<div class="item" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
+        ${d.templates.length > 3 ? '<input id="pQ" type="search" placeholder="🔍 Search templates (name, person, details)" style="margin-top:10px">' : ''}
+        ${d.templates.map(x => `<div class="item" data-pq="${esc([x.title, x.details, x.asset, x.everyLabel, x.when, x.assignTo ? x.assignTo.label : '', (x.turns || []).map(o => o.label).join(' '), x.waMsg || ''].join(' ').toLowerCase())}" style="padding:10px 0"><div class="row"><b>${esc(x.title)}</b><span class="chip ${x.active ? 'ok' : ''}">${x.active ? '🔁 ' + esc(x.everyLabel) : '⏸️ Paused'}</span></div>
           <div class="muted" style="font-size:13px">${['📅 ' + esc(x.when), x.people === 2 ? '👥 2 persons' : '', x.asset ? esc(x.asset) : '', x.contact ? '📞 ' + esc(x.contact.name) : '', (x.turns || []).length ? '' : x.assignTo ? '👤 ' + esc(x.assignTo.label) : '👤 Nobody yet'].filter(Boolean).join(' · ')}</div>
           ${x.next ? `<div style="font-size:14px">🎯 Next: <b>${esc(x.next)}</b> <span class="muted">· task made on ${esc(x.createOn)}</span></div>` : ''}
           ${x.random ? `<div class="turnline">🎲 <b>Random pick:</b> ${x.turns.map(o => (o.had ? '✔️ ' : '') + esc(o.label)).join(', ')}${x.turns.some(o => o.had) ? ' <span class="muted">(✔️ = had a turn in this round)</span>' : ''}</div>` : (x.turns || []).length ? `<div class="turnline">🔄 <b>Take turns:</b> ${x.turns.map(o => esc(o.label) + (o.date ? ` <span class="muted">(${esc(o.date.slice(0, 6))})</span>` : '')).join(' → ')}</div>` : ''}
           <div class="actions"><button class="btn small secondary" data-pedit="${esc(x.id)}">✏️ Edit</button><button class="btn small secondary" data-pdel="${esc(x.id)}">🗑️ Delete</button></div></div>`).join('')
           || '<div class="muted" style="margin-top:12px">No templates yet. Example: “Manjeera water tank cleaning”, every month.</div>'}`;
       $('#pX').onclick = close;
+      if ($('#pQ')) $('#pQ').oninput = e => { const q = e.target.value.trim().toLowerCase();   // 🔍 (2026-12-28)
+        box.querySelectorAll('[data-pq]').forEach(el => { el.hidden = !!q && !el.dataset.pq.includes(q); }); };
       $('#pAdd').onclick = () => form(d, null);
       box.querySelectorAll('[data-pedit]').forEach(b => b.onclick = () => form(d, d.templates.find(x => x.id === b.dataset.pedit)));
       box.querySelectorAll('[data-pdel]').forEach(b => b.onclick = async () => {
