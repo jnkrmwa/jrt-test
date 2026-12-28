@@ -2207,7 +2207,7 @@
           ${t.contact ? `<div class="row" style="gap:6px;margin:6px 0;justify-content:flex-start;flex-wrap:wrap"><a class="btn small" href="tel:${esc(t.contact.phone)}">📞 Call ${esc(t.contact.name)}</a>
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
           ${t.waMsg && act(t) && !me.isSecurity ? `<div class="okbox" style="margin:6px 0"><b>💬 Ready WhatsApp message</b>
-            <div style="white-space:pre-wrap;font-size:13px;margin:4px 0;max-height:9em;overflow:auto">${esc(waFill(t.waMsg, t, r))}</div>
+            <div style="white-space:pre-wrap;font-size:13px;line-height:1.3;margin:4px 0;max-height:11em;overflow:auto">${esc(waFill(t.waMsg, t, r)).split(/\n[ \t]*\n/).map(x => `<div style="margin:0 0 4px">${x}</div>`).join('')}</div>
             <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
               <button class="btn small secondary" data-wacopy>📋 Copy</button>
               ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 ${t.assigned.login === r.me ? 'Send me' : 'Send to ' + who(t.assigned)}</button>` : ''}
