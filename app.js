@@ -2212,7 +2212,7 @@
               <button class="btn small secondary" data-wacopy>📋 Copy</button>
               ${t.assigned && (r.canManage || t.mine) ? `<button class="btn small secondary" data-top="waSend">📨 ${t.assigned.login === r.me ? 'Send me' : 'Send to ' + who(t.assigned)}</button>` : ''}
               <a class="btn small" href="https://wa.me/?text=${encodeURIComponent(waFill(t.waMsg, t, r))}" target="_blank" rel="noopener">💬 Open WhatsApp</a></div>
-            ${t.assigned && (r.canManage || t.mine) ? '<div class="hint" style="margin:4px 0 0">📨 comes on WhatsApp in about a minute (sent by the app\'s phone).</div>' : ''}</div>` : ''}
+            </div>` : ''}
           <div class="hint" style="margin:4px 0">Added by ${who(t.createdBy)} · ${esc(t.createdAgo)}${t.doneAt ? ` · ${t.status === 'done' ? 'done' : 'closed'} ${esc(t.doneAt)}` : ''}</div>
           ${t.doneNote ? `<div class="okbox">📝 ${esc(t.doneNote)}</div>` : ''}
           ${(t.claims || []).map(c => `<div class="claim ${c.state}">🧾 Expense ${rupees(c.amount)} · ${{ waiting: '⏳ waiting for approval', approved: '✅ approved – waiting for transfer', paid: '💸 paid', rejected: '❌ rejected' }[c.state]} · ${esc(c.by ? c.by.label : '')}</div>`).join('')}
