@@ -2213,6 +2213,7 @@
           ${t.details ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(t.details)}</div>` : ''}
           ${t.contact ? `<div class="row" style="gap:6px;margin:6px 0;justify-content:flex-start;flex-wrap:wrap"><a class="btn small" href="tel:${esc(t.contact.phone)}">📞 Call ${esc(t.contact.name)}</a>
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
+          ${t.needs && act(t) ? `<div class="claim waiting" style="margin:6px 0;white-space:pre-wrap">🧰 <b>Get ready:</b> ${esc(t.needs)}</div>` : ''}
           ${t.waMsg && act(t) && !me.isSecurity ? `<div class="okbox" style="margin:6px 0"><b>💬 Ready WhatsApp message</b>
             <div style="white-space:pre-wrap;font-size:13px;line-height:1.3;margin:4px 0;max-height:11em;overflow:auto">${esc(waFill(t.waMsg, t, r)).split(/\n[ \t]*\n/).map(x => `<div style="margin:0 0 4px">${x}</div>`).join('')}</div>
             <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
@@ -2434,6 +2435,7 @@
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
+      ${r.canManage && !report ? `<label for="kN">🧰 Things needed / preparation (optional)</label><textarea id="kN" maxlength="500" rows="2" placeholder="${t && t.needs && !t.needsOwn ? 'Empty = the repeating task’s list' : 'e.g. Bleaching powder'}">${esc(t ? t.needsOwn || '' : '')}</textarea>` : ''}
       ${r.canManage && !report ? `<label for="kM">💬 Ready WhatsApp message (optional)</label><textarea id="kM" maxlength="2000" rows="5" placeholder="${t && t.waMsg && !t.waOwn ? 'Empty = the repeating task’s message' : 'A message the member can send from their own WhatsApp'}">${esc(t ? t.waOwn || '' : '')}</textarea><div class="hint">Fill-ins: {date} = the target date · {tower} · {me} = the person sending it · {who} = the person doing the task</div>` : ''}
       <label for="kA">Related to${report ? ' (optional)' : ' (when done, it goes into this item’s log)'}</label><select id="kA"><option value="">–</option>${r.assets.map(a => `<option value="${esc(a.id)}" ${t && t.assetId === a.id ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('')}</select>
       ${r.canManage && !report ? contactSelect('kC', r.contacts, t && t.contact) : ''}
@@ -2467,7 +2469,7 @@
       try {
         const res = await api('buildingTaskSave', { tower: r.tower, id: t ? t.id : '', title: $('#kT').value, details: $('#kD').value, assetId: $('#kA').value, contactId: $('#kC') ? $('#kC').value : undefined,
           due: $('#kDue') ? $('#kDue').value : (t ? t.due : ''), assignTo: $('#kW') ? $('#kW').value : '', priority: $('#kU').checked ? 'high' : '',
-          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report, waMsg: $('#kM') ? $('#kM').value : undefined,
+          help: $('#kH') ? $('#kH').checked : !!(t && t.help), report: !!report, waMsg: $('#kM') ? $('#kM').value : undefined, needs: $('#kN') ? $('#kN').value : undefined,
           private: $('#kP') ? $('#kP').checked : undefined,
           people: $('#kW2') ? people : undefined, assignTo2: $('#kW2') ? (people === 2 ? $('#kW2').value : '') : undefined });
         bldOpenTask = res.id; bldTF = 'active'; bldTW = 'all'; toast(t ? 'Saved ✅' : report ? 'Reported ✅ - the committee has been told' : 'Task added ✅'); show('building');
@@ -2515,6 +2517,7 @@
       box.innerHTML = `<h2 style="margin:0">${x ? 'Edit template' : 'New template'} · ${towerName(r.tower)}</h2>
         <label for="pT">What needs to be done</label><input id="pT" maxlength="120" value="${esc(x ? x.title : '')}" placeholder="e.g. Manjeera water tank cleaning">
         <label for="pD">Details (optional)</label><textarea id="pD" maxlength="2000" placeholder="Steps, who to call, usual cost…">${esc(x ? x.details : '')}</textarea>
+        <label for="pN">🧰 Things needed / preparation (optional)</label><textarea id="pN" maxlength="500" rows="2" placeholder="e.g. Bleaching powder">${esc(x ? x.needs || '' : '')}</textarea>
         <label for="pM">💬 Ready WhatsApp message (optional)</label><textarea id="pM" maxlength="2000" rows="6" placeholder="A message the member doing it can send from their own WhatsApp">${esc(x ? x.waMsg || '' : '')}</textarea><div class="hint">Fill-ins: {date} = the target date · {tower} · {me} = the person sending it · {who} = the person doing the task</div>
         <label for="pXa">🧾 Expense when done (optional)</label>
         <div class="row" style="gap:8px"><select id="pXp" style="flex:2;min-width:0"><option value="">No expense</option>${['Watchman - Tower 1', 'Watchman - Tower 2'].map(v => `<option${x && x.expPayTo === v ? ' selected' : ''}>${v}</option>`).join('')}</select>
@@ -2618,7 +2621,7 @@
         b.disabled = true;
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value,
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value, needs: $('#pN').value,
             expPayTo: $('#pXp').value, expAmount: $('#pXp').value ? $('#pXa').value : '' });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
