@@ -870,9 +870,10 @@
         <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : (pre.description || ''))}">
         <label for="xAmt">Amount (₹)</label>
         <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : (pre.amount || ''))}">
-        <label for="xPaid">Paid by</label>
+        <label for="xPaid">Paid by / Pay to</label>
         ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x ? x.paidBy : myPayer(f.paidBy))).join('')}</select>`
                           : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : (me.name || ''))}">`}
+        ${f.paidBy.some(v => /watchman/i.test(v)) ? '<div class="hint">The member who paid (the money is paid back to them), or 💂 Watchman - Tower 1 / Tower 2 when the association pays the watchman directly.</div>' : ''}
         ${f.ratios.length ? `<label for="xRatio">Split between towers</label>
           <select id="xRatio"><option value="">Only ${towerName(f.tower)}</option>${f.ratios.map(v => opt(v, x && x.ratio)).join('')}</select>
           <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
@@ -921,7 +922,7 @@
       if (!data.date) { $('#err').textContent = 'Please enter the date.'; return; }
       if (!data.description.trim()) { $('#err').textContent = 'Please describe the expense.'; return; }
       if (!(Number(String(data.amount).replace(/[₹,\s]/g, '')) > 0)) { $('#err').textContent = 'Please enter the amount.'; return; }
-      if (!data.paidBy) { $('#err').textContent = 'Please choose who paid.'; return; }
+      if (!data.paidBy) { $('#err').textContent = 'Please choose who paid, or whom to pay.'; return; }
       if (receipt) data.receipt = { mime: receipt.mime, data: receipt.data };
       if (pre.taskId) { data.taskId = pre.taskId; if (!receipt && $('#xFrom') && $('#xFrom').value) data.receiptFrom = $('#xFrom').value; }
       b.disabled = true; b.textContent = 'Saving…';
