@@ -2221,6 +2221,7 @@
               : `<button class="btn small secondary" data-top="swapCancel">✕ Take back the request</button>`}</div></div>` : ''}
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin:8px 0">
             ${t.canVolunteer ? `<button class="btn small" data-top="volunteer">${t.assigned ? '🙋 I\'ll help (2nd person)' : '🙋 I\'ll take this'}</button>` : ''}
+            ${t.canPick ? `<button class="btn small secondary" data-top="pick">🎲 Pick at random</button>` : ''}
             ${t.canDone ? `<button class="btn small" data-top="done">✅ Mark done</button>` : ''}
             ${t.canSwap && (r.swapWith || []).length ? `<select data-tswap style="max-width:290px"><option value="">🤝 Ask someone to swap…</option>${r.swapWith.filter(m => !t.private || (r.assoc || []).includes(m.login)).map(m => `<option value="${esc(m.login)}">${esc(m.label)}${hadTurn(t, m)}</option>`).join('')}</select>` : ''}
             ${t.canPass ? `<button class="btn small secondary" data-top="pass">➡️ I can't this time, pass it on</button>` : ''}
@@ -2329,6 +2330,11 @@
         const op = b.dataset.top;
         if (op === 'waSend') return confirm('Send this ready message to ' + (t.assigned.login === r.me ? 'you' : t.assigned.label) + ' on WhatsApp, to forward it from their own number?\n\nIt takes about a minute to arrive.') &&
           act2({ id: t.id, op }, b, '📨 Sent - it comes on WhatsApp in about a minute');
+        if (op === 'pick') return confirm('Let the app pick ' + (t.assigned || t.people !== 2 ? 'someone' : 'two people') + ' at random for this task? ' +
+            'It picks from those with the fewest tasks and none recently, and tells them by popup and WhatsApp.') && (async () => {
+          b.disabled = true;
+          try { const x = await api('buildingTaskAction', { id: t.id, op }); toast('🎲 Picked: ' + x.picked.join(' + ')); show('building'); }
+          catch (e) { toast(e.message); b.disabled = false; } })();
         if (op === 'edit') { drop(); return showTaskForm(r, t); }
         if (op === 'done') { closeTask(); return showTaskDone(r, t); }
         if (op === 'claim') {
