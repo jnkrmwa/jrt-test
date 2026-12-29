@@ -841,8 +841,8 @@
   }
 
   // Add expense: common items - choosing one fills in "What was it for?" (it can still be edited). 2026-12-29
-  const EXP_PRESETS = ['Manjeera sump cleaning', 'Manjeera overhead tank cleaning', 'Bore sump cleaning', 'Bore overhead tank cleaning', 'Water tanker',
-    'Gate flowers for festival', 'Cleaning items (brooms, mop, liquid)', 'Bleaching powder', 'Diesel for generator', 'Festival / event expenses'];
+  const EXP_PRESETS = ['Bleaching powder', 'Bore overhead tank cleaning', 'Bore sump cleaning', 'Cleaning items (brooms, mop, liquid)', 'Diesel for generator',
+    'Festival / event expenses', 'Gate flowers for festival', 'Manjeera overhead tank cleaning', 'Manjeera sump cleaning', 'Water tanker'];   // A-Z (user 2026-12-29)
 
   // 'Paid by' default for a new expense: the logged-in owner's name from the list (exact, else the list name that
   // starts with the first name, e.g. 'Chandra107'); none found -> 'Choose…'. The member can still pick another name.
