@@ -839,6 +839,9 @@
     });
   }
 
+  // Add expense: common items - choosing one fills in "What was it for?" (it can still be edited). 2026-12-29
+  const EXP_PRESETS = ['Manjeera sump cleaning', 'Manjeera overhead tank cleaning', 'Bore sump cleaning', 'Bore overhead tank cleaning'];
+
   // 'Paid by' default for a new expense: the logged-in owner's name from the list (exact, else the list name that
   // starts with the first name, e.g. 'Chandra107'); none found -> 'Choose…'. The member can still pick another name.
   function myPayer(list) {
@@ -866,6 +869,8 @@
       <div class="card">
         <label for="xDate">Date the money was spent</label>
         <input id="xDate" type="date" max="${esc(f.today)}" value="${esc(x ? x.iso : (pre.iso && pre.iso <= f.today ? pre.iso : f.today))}">
+        <label for="xPre">Common expenses (optional)</label>
+        <select id="xPre"><option value="">Choose to fill in below…</option>${EXP_PRESETS.map(v => `<option>${esc(v)}</option>`).join('')}</select>
         <label for="xDesc">What was it for?</label>
         <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : (pre.description || ''))}">
         <label for="xAmt">Amount (₹)</label>
@@ -915,6 +920,7 @@
                                                 : `<div class="hint">📄 ${esc(file.name)}</div>`;
       } catch (e) { $('#err').textContent = e.message; $('#xFile').value = ''; }
     };
+    $('#xPre').onchange = () => { const v = $('#xPre').value; if (v) { $('#xDesc').value = v; $('#xAmt').focus(); } };
     $('#xSave').onclick = async () => {
       const b = $('#xSave'); $('#err').textContent = '';
       const data = { tower: f.tower, date: $('#xDate').value, description: $('#xDesc').value, amount: $('#xAmt').value,
