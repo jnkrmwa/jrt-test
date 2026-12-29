@@ -664,7 +664,7 @@
     // one line per vehicle (user 2026-12-27): number · type · model, ✕ to remove
     const vline = (v, edit) => `<div class="item row" style="gap:6px;padding:6px 0;flex-wrap:nowrap"><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
         <b>${esc(v.plate)}</b> ${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}${edit === 'view' ? ` <span class="muted">· 🏠 ${esc(v.flat)}</span>` : ''}</div>
-        ${edit === 'mine' ? `<button class="linkbtn" data-vrm="${esc(v.id)}" title="Remove" style="float:none;font-size:17px;padding:0 6px">✕</button>` : ''}</div>`;
+        ${edit === 'mine' ? `<button class="linkbtn" data-ved="${esc(v.id)}" title="Edit" style="float:none;font-size:16px;padding:0 6px">✏️</button><button class="linkbtn" data-vrm="${esc(v.id)}" title="Remove" style="float:none;font-size:17px;padding:0 6px">✕</button>` : ''}</div>`;
     const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
     view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'Whose vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
       <div class="card" style="margin-top:10px" ${look ? '' : 'hidden'}>${look && !VEH_LOOKUP ? '<div class="hint" style="margin:0 0 6px">👑 Tower 1 admins only for now - hidden for everyone else until the flats register.</div>' : ''}
@@ -738,7 +738,7 @@
     };
     let vEdit = '';                                                   // admins: ✏️ fills the form above with that vehicle
     const vEditFill = id => {
-      const v = d.all.find(x => x.id === id); if (!v) return;
+      const v = (d.all || []).concat(d.mine || []).find(x => x.id === id); if (!v) return;
       vEdit = v.id; $('#vaP').value = v.plate; $('#vaK').value = v.kind; $('#vaD').value = v.desc;
       if ($('#vaF')) { if (![...$('#vaF').options].some(o => o.value === v.flat)) $('#vaF').add(new Option(v.flat, v.flat)); $('#vaF').value = v.flat; }
       const det = $('#vaP').closest('details'); det.open = true; det.querySelector('summary b').textContent = '✏️ Edit ' + v.plate + ' (' + v.flat + ')';
@@ -804,6 +804,7 @@
         toast('Saved ✅'); openVehicles(guard); }
       catch (e) { $('#vaErr').textContent = e.message; b.disabled = false; }
     };
+    view.querySelectorAll('[data-ved]').forEach(b => b.onclick = () => vEditFill(b.dataset.ved));   // members edit their own (user 2026-12-29)
     view.querySelectorAll('[data-vrm]').forEach(b => b.onclick = async () => {
       if (!confirm('Remove this vehicle?')) return;
       try { await api('vehicleRemove', { id: b.dataset.vrm }); toast('Removed'); openVehicles(guard); } catch (e) { toast(e.message); }
