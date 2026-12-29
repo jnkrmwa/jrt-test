@@ -2516,6 +2516,10 @@
         <label for="pT">What needs to be done</label><input id="pT" maxlength="120" value="${esc(x ? x.title : '')}" placeholder="e.g. Manjeera water tank cleaning">
         <label for="pD">Details (optional)</label><textarea id="pD" maxlength="2000" placeholder="Steps, who to call, usual cost…">${esc(x ? x.details : '')}</textarea>
         <label for="pM">💬 Ready WhatsApp message (optional)</label><textarea id="pM" maxlength="2000" rows="6" placeholder="A message the member doing it can send from their own WhatsApp">${esc(x ? x.waMsg || '' : '')}</textarea><div class="hint">Fill-ins: {date} = the target date · {tower} · {me} = the person sending it · {who} = the person doing the task</div>
+        <label for="pXa">🧾 Expense when done (optional)</label>
+        <div class="row" style="gap:8px"><select id="pXp" style="flex:2;min-width:0"><option value="">No expense</option>${['Watchman - Tower 1', 'Watchman - Tower 2'].map(v => `<option${x && x.expPayTo === v ? ' selected' : ''}>${v}</option>`).join('')}</select>
+          <input id="pXa" type="number" inputmode="decimal" min="0" step="1" placeholder="₹ amount" value="${x && x.expAmount ? esc(x.expAmount) : ''}" style="flex:1;min-width:0"></div>
+        <div class="hint">When the task is marked done, this expense is sent for approval by itself (Pay to + amount), then to the bank team.</div>
         <label for="pE">🔁 Repeat every</label>
         <div class="row" style="gap:8px"><input id="pE" type="number" inputmode="numeric" min="1" max="60" step="1" value="${x ? x.every : 1}" style="flex:1;min-width:0">
           <select id="pU" aria-label="Weeks or months" style="flex:2;min-width:0"><option value="week">week(s)</option><option value="month" ${x && x.unit === 'week' ? '' : 'selected'}>month(s)</option></select></div>
@@ -2614,7 +2618,8 @@
         b.disabled = true;
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
-            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value });
+            start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value,
+            expPayTo: $('#pXp').value, expAmount: $('#pXp').value ? $('#pXa').value : '' });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
@@ -2696,8 +2701,9 @@
       const storeUse = Object.entries(used).map(([id, n]) => ({ id, n: Math.round(Number(n) || 0) })).filter(u => u.n > 0);
       const over = storeUse.find(u => { const i = r.store.find(o => o.id === u.id); return i && u.n > i.qty; });
       if (over) { $('#dErr').textContent = 'More than in stock: ' + r.store.find(o => o.id === over.id).name; b.disabled = false; return; }
-      try { await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '', storeUse });
-        toast(a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅');
+      try { const res = await api('buildingTaskAction', { id: t.id, op: 'done', note: $('#dN').value, logAsset: a ? a.id : '', logKind: a ? $('#dK').value : '', storeUse });
+        toast((a ? 'Done ✅ - added to the log of ' + a.name : 'Marked done ✅') +
+              (res && res.expense ? ' · 🧾 Expense ' + rupees(res.expense.amount) + ' for ' + res.expense.payTo + ' sent for approval' : ''));
         if (amt > 0) return claimTask(r, t, amt, $('#dN').value);
         show('building');
       } catch (e) { $('#dErr').textContent = e.message; b.disabled = false; }
