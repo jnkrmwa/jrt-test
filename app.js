@@ -2213,7 +2213,9 @@
           ${t.details ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(t.details)}</div>` : ''}
           ${t.contact ? `<div class="row" style="gap:6px;margin:6px 0;justify-content:flex-start;flex-wrap:wrap"><a class="btn small" href="tel:${esc(t.contact.phone)}">📞 Call ${esc(t.contact.name)}</a>
             <a class="btn small secondary" href="https://wa.me/91${esc(t.contact.phone.slice(-10))}" target="_blank" rel="noopener">💬 WhatsApp</a></div>` : ''}
-          ${t.needs && act(t) ? `<div class="claim waiting" style="margin:6px 0;white-space:pre-wrap">🧰 <b>Get ready:</b> ${esc(t.needs)}</div>` : ''}
+          ${act(t) && (t.needs || t.mine || r.canManage) ? `<div class="claim waiting row" style="margin:6px 0;gap:8px;align-items:flex-start">
+            <span style="white-space:pre-wrap;flex:1">🧰 <b>${t.needs ? 'Get ready:' : 'Things needed:'}</b> ${t.needs ? esc(t.needs) : '<span class="muted">none yet</span>'}</span>
+            ${t.mine || r.canManage ? '<button class="btn small secondary" data-top="needs">✏️</button>' : ''}</div>` : ''}
           ${t.waMsg && act(t) && !me.isSecurity ? `<div class="okbox" style="margin:6px 0"><b>💬 Ready WhatsApp message</b>
             <div style="white-space:pre-wrap;font-size:13px;line-height:1.3;margin:4px 0;max-height:11em;overflow:auto">${esc(waFill(t.waMsg, t, r)).split(/\n[ \t]*\n/).map(x => `<div style="margin:0 0 4px">${x}</div>`).join('')}</div>
             <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap">
@@ -2343,6 +2345,8 @@
           b.disabled = true;
           try { const x = await api('buildingTaskAction', { id: t.id, op }); toast('🎲 Picked: ' + x.picked.join(' + ')); show('building'); }
           catch (e) { toast(e.message); b.disabled = false; } })();
+        if (op === 'needs') { const v = prompt('🧰 Things needed for this task (e.g. Bleaching powder):', t.needs || ''); if (v === null) return;
+          return act2({ id: t.id, op, needs: v }, b, 'Saved ✅'); }
         if (op === 'edit') { drop(); return showTaskForm(r, t); }
         if (op === 'done') { closeTask(); return showTaskDone(r, t); }
         if (op === 'claim') {
