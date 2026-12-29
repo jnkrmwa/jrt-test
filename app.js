@@ -666,7 +666,7 @@
         <b>${esc(v.plate)}</b> ${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}${edit === 'view' ? ` <span class="muted">· 🏠 ${esc(v.flat)}</span>` : ''}</div>
         ${edit === 'mine' ? `<button class="linkbtn" data-ved="${esc(v.id)}" title="Edit" style="float:none;font-size:16px;padding:0 6px">✏️</button><button class="linkbtn" data-vrm="${esc(v.id)}" title="Remove" style="float:none;font-size:17px;padding:0 6px">✕</button>` : ''}</div>`;
     const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
-    view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'Whose vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
+    view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'JRT vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
       <div class="card" style="margin-top:10px" ${look ? '' : 'hidden'}>${look && !VEH_LOOKUP ? '<div class="hint" style="margin:0 0 6px">👑 Tower 1 admins only for now - hidden for everyone else until the flats register.</div>' : ''}
         <p class="muted" style="margin:0 0 8px">Take a photo of the <b>number plate</b>, or type the number (the last 4 digits are enough).</p>
         <label class="btn" style="display:block;text-align:center">📷 Photo of the number plate<input type="file" id="vPh" accept="image/*" capture="environment" hidden></label>
@@ -3353,7 +3353,7 @@
         <div>${gateLine(x, true)}</div><button class="btn small ok" data-col="${esc(x.id)}"><span class="ge">🤝</span> Handed over</button></div>`).join('')}</div>` : ''}
       <h2>Today</h2>
       ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
-      <button class="btn secondary" id="gVeh" style="margin-bottom:8px" ${VEH_LOOKUP ? '' : 'hidden'}><span class="ge">🚗</span> Whose vehicle?</button>
+      <button class="btn secondary" id="gVeh" style="margin-bottom:8px" ${VEH_LOOKUP ? '' : 'hidden'}><span class="ge">🚗</span> JRT vehicle?</button>
       <button class="btn secondary" id="gRef"><span class="ge">🔄</span> Refresh</button>`;
     $('#gVeh').onclick = () => openVehicles(true);
     $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
