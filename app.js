@@ -699,7 +699,7 @@
             <div>✅ <b>${esc(m.flat)}</b> · ${esc(m.name || '')}</div><div class="muted" style="font-size:13px">${esc(m.plate)} · ${esc(m.kindLabel)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>
             ${r.how !== 'exact' ? '<div class="hint">A close match - please check the number.</div>' : ''}
             <button class="btn small" data-vmove="${esc(m.id)}" style="margin-top:6px">📣 Ask the owner to move it</button></div>`).join('') + where
-          : `<div style="margin-top:6px">⚠️ This vehicle is <b>not in the JRT list</b>. It may belong to a guest or someone from outside.</div>${where}`}
+          : `<div style="margin-top:6px">⚠️ This vehicle is <b>not in the JRT list</b>.<br>It may belong to a guest or someone from outside.</div>${where}`}
         ${guard ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:8px">
           <button class="btn small ${r.matches.length ? 'secondary' : 'bad'}" id="vSec">📞 Call security</button>
           ${(r.watch || []).map(w => `<a class="btn small secondary" href="tel:${esc(w.phone)}" style="text-decoration:none">📞 Call watchman${r.watch.length > 1 ? ' · ' + esc(w.name.split(/[\s(]/)[0]) : ''}</a>`).join('')}</div>`}
