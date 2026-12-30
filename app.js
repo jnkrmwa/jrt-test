@@ -2436,9 +2436,17 @@
   const contactSelect = (id, list, cur) => `<label for="${id}">📞 Who to call (from Services)</label><select id="${id}"><option value="">–</option>${(list || []).map(s =>
     `<option value="${esc(s.id)}" ${cur && cur.id === s.id ? 'selected' : ''}>${esc(s.name)} · ${esc(s.type)}</option>`).join('')}</select>`;
 
+  // ready-made ad-hoc tasks: picking one fills the form (user 2026-12-30); all fields stay editable
+  const TASK_PRESETS = [{
+    title: 'Book water tanker', urgent: true, today: true,
+    details: 'Water shortage - please book a water tanker.\nHow much: 5000 L (about ₹550) or 12000 L (about ₹2400)\nTanker number / driver: ___',
+    needs: 'Sump lid open, someone to receive the tanker at the gate',
+    msg: '💧 *JRT {tower} – Water tanker*\n\nDear all,\n\nDue to a water shortage, a water tanker has been booked for *{date}*.\n🚿 Until the water comes, please use water carefully – no washing of vehicles or floors.\n\n🙏 Thank you for your cooperation.\n\n– {me}'
+  }];
   function showTaskForm(r, t, report) {
     report = report || (t && t.reported && !r.canManage);
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
+      ${!t && !report && r.canManage ? `<label for="kPre">📋 Choose a common task (optional)</label><select id="kPre"><option value="">– Type your own below –</option>${TASK_PRESETS.map((x, i) => `<option value="${i}">${esc(x.title)}</option>`).join('')}</select>` : ''}
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       ${r.canManage && !report ? `<label for="kN">🧰 Things needed / preparation (optional)</label><textarea id="kN" maxlength="500" rows="2" placeholder="${t && t.needs && !t.needsOwn ? 'Empty = the repeating task’s list' : 'e.g. Bleaching powder'}">${esc(t ? t.needsOwn || '' : '')}</textarea>` : ''}
@@ -2455,6 +2463,15 @@
       <div class="err" id="kErr"></div>
       <div class="actions"><button class="btn" id="kSave">${t ? 'Save changes' : report ? '⚠️ Send report' : 'Add task'}</button><button class="btn secondary" id="kBack">Cancel</button></div></div>`;
     suggestItem(r.assets, $('#kT'), $('#kA'), !t);
+    if ($('#kPre')) $('#kPre').onchange = e => {
+      const x = TASK_PRESETS[e.target.value]; if (!x) return;
+      $('#kT').value = x.title; $('#kD').value = x.details || '';
+      if ($('#kN')) $('#kN').value = x.needs || '';
+      if ($('#kM')) $('#kM').value = x.msg || '';
+      if ($('#kU')) $('#kU').checked = !!x.urgent;
+      if (x.today && $('#kDue')) $('#kDue').value = isoToday();
+      $('#kT').dispatchEvent(new Event('input'));                       // 'Related to' guess, as when typed
+    };
     let people = t && t.people === 2 ? 2 : 1;
     const drawPeople = () => { view.querySelectorAll('[data-kn]').forEach(b => b.classList.toggle('on', Number(b.dataset.kn) === people)); if ($('#kW2b')) $('#kW2b').hidden = people !== 2; };
     view.querySelectorAll('[data-kn]').forEach(b => b.onclick = () => { people = Number(b.dataset.kn); drawPeople(); }); drawPeople();
