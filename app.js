@@ -998,7 +998,7 @@
 
   // ---------------------------------------------------------------- maintenance grid (this month)
   async function renderGrid() {
-    const flatView = localStorage.getItem('jrt_grid_view') === 'flat';
+    const flatView = localStorage.getItem('jrt_grid_view') !== '3d';     // flat grid by default (user 2026-12-30); 🧊 3D on request
     const [r, nt, hist] = await Promise.all([api('collections', { tower: expTower }),
       api('maintNotes', { tower: expTower || me.tower }).catch(() => null),
       flatView ? null : api('collectionsHistory', { tower: expTower }).catch(() => null)]);
