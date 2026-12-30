@@ -2446,7 +2446,7 @@
   function showTaskForm(r, t, report) {
     report = report || (t && t.reported && !r.canManage);
     view.innerHTML = `<h1>${t ? (report ? 'Edit report' : 'Edit task') : (report ? '⚠️ Report a problem' : 'New task')} · ${towerName(r.tower)}</h1><div class="card">
-      ${!t && !report && r.canManage ? `<label for="kPre">📋 Choose a common task (optional)</label><select id="kPre"><option value="">– Type your own below –</option>${TASK_PRESETS.map((x, i) => `<option value="${i}">${esc(x.title)}</option>`).join('')}</select>` : ''}
+      ${!t && !report && r.canManage ? `<label for="kPre">📋 Choose a common task (optional)</label><select id="kPre"><option value="">– Select or type below –</option>${TASK_PRESETS.map((x, i) => `<option value="${i}">${esc(x.title)}</option>`).join('')}</select>` : ''}
       <label for="kT">${report ? 'What is the problem?' : 'What needs to be done'}</label><input id="kT" maxlength="120" value="${esc(t ? t.title : '')}" placeholder="${report ? 'e.g. Corridor light not working - 3rd floor' : 'e.g. Diesel for generator'}">
       <label for="kD">Details (optional)</label><textarea id="kD" maxlength="2000" placeholder="Quotes, measurements, who to call…">${esc(t ? t.details : '')}</textarea>
       ${r.canManage && !report ? `<label for="kN">🧰 Things needed / preparation (optional)</label><textarea id="kN" maxlength="500" rows="2" placeholder="${t && t.needs && !t.needsOwn ? 'Empty = the repeating task’s list' : 'e.g. Bleaching powder'}">${esc(t ? t.needsOwn || '' : '')}</textarea>` : ''}
