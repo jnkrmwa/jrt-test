@@ -2439,7 +2439,8 @@
   // ready-made ad-hoc tasks: picking one fills the form (user 2026-12-30); all fields stay editable
   const TASK_PRESETS = [{
     title: 'Book water tanker', urgent: true, today: true,
-    details: 'Water shortage - please book a water tanker.\nHow much: 5000 L (about ₹550) or 12000 L (about ₹2400)\nTanker number / driver: ___',
+    can: { T1: '620982726', T2: '620979867' },                       // water board CAN number of each tower (for booking)
+    details: 'Water shortage - please book a water tanker.\nCAN number: {can}\nHow much: 5000 L (about ₹550) or 12000 L (about ₹2400)\nTanker number / driver: ___',
     needs: 'Sump lid open, someone to receive the tanker at the gate',
     msg: '💧 *JRT {tower} – Water tanker*\n\nDear all,\n\nDue to a water shortage, a water tanker has been booked for *{date}*.\n🚿 Until the water comes, please use water carefully – no washing of vehicles or floors.\n\n🙏 Thank you for your cooperation.\n\n– {me}'
   }];
@@ -2465,7 +2466,7 @@
     suggestItem(r.assets, $('#kT'), $('#kA'), !t);
     if ($('#kPre')) $('#kPre').onchange = e => {
       const x = TASK_PRESETS[e.target.value]; if (!x) return;
-      $('#kT').value = x.title; $('#kD').value = x.details || '';
+      $('#kT').value = x.title; $('#kD').value = (x.details || '').replace('{can}', (x.can || {})[r.tower] || '___');
       if ($('#kN')) $('#kN').value = x.needs || '';
       if ($('#kM')) $('#kM').value = x.msg || '';
       if ($('#kU')) $('#kU').checked = !!x.urgent;
