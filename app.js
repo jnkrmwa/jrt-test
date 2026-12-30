@@ -653,7 +653,7 @@
   // move it (WhatsApp + popup, the owner's number never shown) or tell security about an unregistered vehicle.
   // Below: My vehicles (each flat keeps its own); association / admins: all vehicles of the tower.
   let vehLast = null, vAllF = 'all', vAllT = '';                // 📋 All vehicles (admins): filter + tower, kept across reloads
-  const VEH_LOOKUP = false;        // "Whose vehicle?" hidden until all flats register (user 2026-12-27); admins still see it. On: also VEH_LOOKUP_ON in Vehicles.js
+  const VEH_LOOKUP = true;         // "JRT vehicle?" for everyone (user 2026-12-30; was Tower 1 admins only). On: also VEH_LOOKUP_ON in Vehicles.js
   async function openVehicles(guard) {
     const look = VEH_LOOKUP || (!!me.isAdmin && me.tower === 'T1');   // for now: Tower 1 admins only (user 2026-12-27)
     const back = () => (guard ? startGuard() : show('home'));
@@ -682,7 +682,7 @@
             : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
           <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button> <button class="btn secondary" id="vaCancel" style="margin-top:6px" hidden>Cancel</button></details></div>
       ${d.canManage ? `<h2>📋 All vehicles <span class="muted" style="font-size:14px">admin</span></h2><div id="vAll"></div>` : ''}`}
-      ${look ? '' : '<p class="hint">Please add your vehicles. Soon you can find whose vehicle is blocking the way from a photo of its number plate.</p>'}
+      ${look ? '' : '<p class="hint">Please add your vehicles, so that neighbours and security can reach you when your vehicle blocks the way.</p>'}
       <p class="hint" ${look ? '' : 'hidden'}>The owner's phone number is never shown. "Ask the owner" sends them a WhatsApp with your photo. Not registered? Tap 📞 Call security.</p>`;
     window.scrollTo(0, 0);
     $('#vBack').onclick = back;
