@@ -2547,6 +2547,7 @@
         <div class="row" style="gap:8px"><select id="pXp" style="flex:2;min-width:0"><option value="">No expense</option>${['Watchman - Tower 1', 'Watchman - Tower 2'].map(v => `<option${x && x.expPayTo === v ? ' selected' : ''}>${v}</option>`).join('')}</select>
           <input id="pXa" type="number" inputmode="decimal" min="0" step="1" placeholder="₹ amount" value="${x && x.expAmount ? esc(x.expAmount) : ''}" style="flex:1;min-width:0"></div>
         <div class="hint">When the task is marked done, this expense is sent for approval by itself (Pay to + amount), then to the bank team.</div>
+        <label for="pDb">📅 Make the task … days before the date (optional)</label><input id="pDb" type="number" inputmode="numeric" min="1" max="30" step="1" value="${x && x.daysBefore ? esc(x.daysBefore) : ''}" placeholder="Empty = on the Saturday about a week before">
         <label for="pE">🔁 Repeat every</label>
         <div class="row" style="gap:8px"><input id="pE" type="number" inputmode="numeric" min="1" max="60" step="1" value="${x ? x.every : 1}" style="flex:1;min-width:0">
           <select id="pU" aria-label="Weeks or months" style="flex:2;min-width:0"><option value="week">week(s)</option><option value="month" ${x && x.unit === 'week' ? '' : 'selected'}>month(s)</option></select></div>
@@ -2646,7 +2647,7 @@
         try {
           const res = await api('buildingTemplateSave', { tower: r.tower, id: x ? x.id : '', title: $('#pT').value, details: $('#pD').value, every: Number($('#pE').value), unit: $('#pU').value, weeks: [...wks], weekday: Number($('#pD2').value),
             start: Number($('#pS').value), assetId: $('#pA').value, contactId: $('#pC').value, assignTo: mode === 'one' ? $('#pW').value : '', turns: mode === 'turns' || mode === 'random' ? turns : [], random: mode === 'random', people: ppl, active: !($('#pP') && $('#pP').checked), waMsg: $('#pM').value, needs: $('#pN').value,
-            expPayTo: $('#pXp').value, expAmount: $('#pXp').value ? $('#pXa').value : '' });
+            expPayTo: $('#pXp').value, expAmount: $('#pXp').value ? $('#pXa').value : '', daysBefore: $('#pDb').value });
           if (res.created) made = true;
           toast(res.created ? 'Saved ✅ - the first task is made now' : 'Template saved ✅'); load();
         } catch (e) { $('#pErr').textContent = e.message; b.disabled = false; }
