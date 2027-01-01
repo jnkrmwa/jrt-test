@@ -400,18 +400,22 @@
   // pay by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
   // same UPI ID as the WhatsApp reminders); Copy works everywhere. edit = amount box (Corpus Fund instalments)
   const UPI_ID = 'janakiramawelfare@sbi', UPI_NAME = 'Janaki Rama Welfare Association';
+  // 2027-01-01: UPI apps refuse payments opened from a upi://pay link to this (non-merchant) UPI ID (NPCI P2P intent
+  // rule) -> Pay button hidden (user). true = show it again, e.g. once the association has a merchant UPI ID.
+  const UPI_LINK = false;
+  const showPay = () => UPI_LINK && isPhone();
   const upiLink = (amount, note) => 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) +
     (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(String(note).slice(0, 50));
   function upiPay(amount, note, edit) {
     const box = edit ? `<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-start"><label class="muted">Amount ₹</label>
         <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
-      <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap Pay.</div>` : '';
+      <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap ${showPay() ? 'Pay' : 'Copy amount'}.</div>` : '';
     return `${box}<div class="actions" style="margin-top:12px">
-        ${isPhone() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
-        <button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button>
+        ${showPay() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
+        <button class="btn small ${showPay() ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button>
         ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}</div>
       <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>
-      <div class="muted" style="margin-top:6px;font-size:13px">${isPhone() ? 'If Pay by UPI fails ("Account Not Supported" - a UPI rule for payment links):' : 'To pay:'}<br>
+      <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'If Pay by UPI fails ("Account Not Supported" - a UPI rule for payment links):' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
         3️⃣ Note: <b>${esc(note)}</b> · check the name is JANAKIRAMA WELFARE ASSOCIATION before the PIN</div>`;
