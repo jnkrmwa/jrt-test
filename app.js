@@ -414,7 +414,8 @@
     const flat = (String(note).match(/\b\d-\d{3}\b/) || ['your flat number'])[0];
     const or = `<div style="display:flex;align-items:center;gap:10px;margin:16px 0 12px"><hr style="flex:1;border:0;border-top:2px solid #999">
         <b style="font-size:20px">OR</b><hr style="flex:1;border:0;border-top:2px solid #999"></div>`;
-    return `${box}<div class="actions" style="margin-top:12px">
+    return `${box}<div data-qrbox data-amt="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}" style="text-align:center;margin-top:12px"></div>
+      ${or}<div class="actions" style="margin-top:4px">
         ${showPay() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
         <button class="btn small ${showPay() ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button>
         ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}</div>
@@ -423,9 +424,7 @@
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
         3️⃣ Note: <b>${esc(flat)}</b> (mention flat number)<br>
-        4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>
-      ${or}
-      <div data-qrbox data-amt="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}" style="text-align:center"></div>`;
+        4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>`;
   }
   // Pay card QR (user 2027-01-01: a scanned QR works, the Pay link does not), shown at once: UPI ID + amount + note
   // (flat number) filled in. Scan it from another phone (a screenshot scanned from the gallery fails for this UPI ID).
@@ -446,7 +445,7 @@
     const todo = document.querySelectorAll('[data-qrbox]:not([data-done])');
     if (!todo.length) return;
     if (typeof qrcode === 'function') return todo.forEach(drawQr);
-    qrLib = qrLib || loadScript('lib/qrcode.js').then(fillQrs, () => todo.forEach(b => { b.dataset.done = '1'; b.previousElementSibling && b.previousElementSibling.remove(); }));
+    qrLib = qrLib || loadScript('lib/qrcode.js').then(fillQrs, () => todo.forEach(b => { b.dataset.done = '1'; b.nextElementSibling && b.nextElementSibling.remove(); }));
   };
   new MutationObserver(fillQrs).observe(document.body, { childList: true, subtree: true });
   // amount box: the Pay link and the QR follow it (empty or 0 = the UPI app asks for the amount)
