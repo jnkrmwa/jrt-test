@@ -415,7 +415,7 @@
         <button class="btn small ${showPay() ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button>
         ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}</div>
       <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>
-      <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'If Pay by UPI fails ("Account Not Supported" - a UPI rule for payment links):' : 'To pay:'}<br>
+      <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'Or pay by UPI ID:' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
         3️⃣ Note: <b>${esc(note)}</b> · check the name is JANAKIRAMA WELFARE ASSOCIATION before the PIN</div>`;
