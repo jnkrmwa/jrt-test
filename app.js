@@ -1290,7 +1290,7 @@
       .filter(f => f[0] === 'all' || f[2]);
     const shown = r.members.filter(m => memberFilter === 'all' || m.state === memberFilter);
     view.innerHTML = `
-      <div class="row"><h1>Admin · ${towerName(r.tower)}</h1><button class="btn small" id="upiAdd" title="Add a UPI id / name / mobile of a flat to Setup">➕ UPI info</button></div>${sub}${towerSeg(r.tower)}
+      <div class="row"><h1>Admin · ${towerName(r.tower)}</h1></div>${sub}${towerSeg(r.tower)}
       <div class="filters">${filters.map(f => `<button class="chip ${f[0] === memberFilter ? 'on' : ''}" data-f="${esc(f[0])}">${f[1]} ${f[2]}</button>`).join('')}</div>
       <input id="mSearch" placeholder="Search flat or name" style="margin-bottom:10px">
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
@@ -1312,8 +1312,6 @@
     const byLogin = {};
     r.members.forEach(m => { byLogin[m.login] = m; });
     view.querySelectorAll('tr[data-login]').forEach(tr => tr.onclick = () => showMember(byLogin[tr.dataset.login]));
-    $('#upiAdd').onclick = () => showUpiAdd({});
-    if (upiPrefill) { const p = upiPrefill; upiPrefill = null; showUpiAdd(p); }
   }
 
   // ➕ UPI info (2026-12-24): one new row in Setup > UPI (FlatNo | Type | Value), so the statement run finds the flat of a
@@ -1564,6 +1562,7 @@
           <td class="c">${u.pdf && !u.from ? '' : u.newRows}</td><td class="n">${u.pdf && !u.from ? '' : rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
     if ($('#bUpiAdd')) $('#bUpiAdd').onclick = () => showUpiAdd({});   // unknown UPI payments are found here (user 2027-01-01)
+    if (upiPrefill && me.isAdmin) { const p = upiPrefill; upiPrefill = null; showUpiAdd(p); }   // from the 'which flat?' popup
     $('#bRefresh').onclick = () => show('bank');
     if (ap) bindAutoPay(ap);
     if ($('#bBalSave')) $('#bBalSave').onclick = async () => {
@@ -1900,11 +1899,10 @@
   function linkTab(link) {                                  // sets the Building section / service filter; returns the tab
     if (link === 'bank-autopay') { apOpen = true; return 'bank'; }               // Saturday 'auto pay to renew' popup / WhatsApp
     if (link === 'admin-scheduled') { adminView = 'scheduled'; return 'admin'; }   // greeting ready / please write popups
-    if (/^admin-upi([~/]|$)/.test(String(link || ''))) {     // #admin-upi/<flat>/<type>/<value>: Admin > ➕ UPI info, filled in
+    if (/^admin-upi([~/]|$)/.test(String(link || ''))) {     // #admin-upi/<flat>/<type>/<value>: Bank > ➕ UPI info, filled in
       const q = String(link).split(/[~/]/).slice(1).map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
       upiPrefill = { flat: q[0] || '', type: q[1] || '', value: q[2] || '' };
-      adminView = 'members';
-      return 'admin';
+      return 'bank';
     }
     const p = String(link || '').split('-');
     if (p[0] === 'building' && ['log', 'tasks', 'services', 'store'].includes(p[1])) {
