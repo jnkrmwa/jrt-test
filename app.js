@@ -1354,7 +1354,7 @@
       b.disabled = true; err.textContent = '';
       try {
         const r = await api('adminSetupUpi', { flat: m.querySelector('#uFlat').value, type: m.querySelector('#uType').value, value: m.querySelector('#uVal').value });
-        close(); toast(`✅ Saved: ${r.flat} · ${r.type} ${r.value}`);
+        close(); toast(`✅ Saved: ${r.flat} · ${r.type} ${r.value} - the statement is checked again now`);
       } catch (e) { err.textContent = e.message; b.disabled = false; }
     };
   }
@@ -1408,7 +1408,7 @@
           if (x.ok) { ok++; const card = l.closest('[data-sug]'); err.remove(); l.remove(); if (!card.querySelector('[data-line]')) card.remove(); }
           else err.textContent = '❌ ' + x.error;
         });
-        toast(ok === items.length ? `✅ Saved ${ok} to Setup` : `Saved ${ok} of ${items.length} - see the ❌ lines`);
+        toast((ok === items.length ? `✅ Saved ${ok} to Setup` : `Saved ${ok} of ${items.length} - see the ❌ lines`) + (ok ? ' - the statement is checked again now' : ''));
         if (!box.querySelector('[data-sug]')) box.innerHTML = '<div class="hint" style="margin-top:14px">✅ All suggestions saved.</div>';
         else count();
       } catch (e) { toast(e.message); count(); }
