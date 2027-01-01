@@ -713,7 +713,7 @@
     if (!guard) { try { d = await api('vehicles', {}); } catch (e) { toast(e.message); } }
     // one line per vehicle (user 2026-12-27): number · type · model, ✕ to remove
     const vline = (v, edit) => `<div class="item row" style="gap:6px;padding:6px 0;flex-wrap:nowrap"><div style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-        <b>${esc(v.plate)}</b> ${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}${edit === 'view' ? ` <span class="muted">· 🏠 ${esc(v.flat)}</span>` : ''}</div>
+        <b>${esc(v.plate)}</b> ${esc(v.kindLabel.replace(' / scooter', ''))}${v.desc ? ` <span class="muted">· ${esc(v.desc)}</span>` : ''}${v.relation ? ` <span class="chip">🤝 ${esc(v.relation)}</span>` : ''}${edit === 'view' ? ` <span class="muted">· 🏠 ${esc(v.flat)}</span>` : ''}</div>
         ${edit === 'mine' ? `<button class="linkbtn" data-ved="${esc(v.id)}" title="Edit" style="float:none;font-size:16px;padding:0 6px">✏️</button><button class="linkbtn" data-vrm="${esc(v.id)}" title="Remove" style="float:none;font-size:17px;padding:0 6px">✕</button>` : ''}</div>`;
     const kindSel = id => `<select id="${id}">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>`;
     view.innerHTML = `<div class="row"><h1 style="margin:0">🚗 ${look ? 'JRT vehicle?' : 'My vehicles'}</h1><button class="btn small secondary" id="vBack">← Back</button></div>
@@ -728,6 +728,10 @@
           <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
           <label for="vaK">Type</label>${kindSel('vaK')}
           <label for="vaD">Model / colour (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
+          ${(d.relations || []).length ? `<label for="vaR">🤝 Friend / relative <span class="muted">(admins only - empty = the flat's own vehicle)</span></label>
+            <div class="row" style="gap:6px;flex-wrap:nowrap"><select id="vaRs" style="flex:0 0 42%"><option value="">– pick –</option>${d.relations.map(x => `<option>${esc(x)}</option>`).join('')}</select>
+            <input id="vaR" maxlength="40" placeholder="e.g. Friend - Ravi" style="flex:1"></div>
+            <div class="hint" style="margin-top:2px">Seen only by admins, the association and security - not by the residents; not in the flat's My vehicles.</div>` : ''}
           ${d.canPickFlat ? `<label for="vaF">Flat</label><select id="vaF">${d.flats.map(f => `<option ${f === d.myFlat ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>`
             : `<label>Flat</label><div class="muted" style="padding:6px 0">🏠 <b>${esc(d.myFlat || '')}</b> (your flat)</div>`}
           <div class="err" id="vaErr"></div><button class="btn" id="vaSave" style="margin-top:6px">Save</button> <button class="btn secondary" id="vaCancel" style="margin-top:6px" hidden>Cancel</button></details></div>
@@ -746,7 +750,7 @@
         <div>${r.read ? '📷 Read from the photo: ' : '🔍 '}<b>${esc(r.plate)}</b>${r.read && !r.sure ? ' <span class="chip warn">check it</span>' : ''}</div>
         ${r.read && !r.sure ? '<div class="hint">If a letter is wrong, type the right number above and tap Find.</div>' : ''}
         ${r.matches.length ? r.matches.map(m => `<div class="item" style="margin-top:6px">
-            <div>✅ <b>${esc(m.flat)}</b> · ${esc(m.name || '')}</div><div class="muted" style="font-size:13px">${esc(m.plate)} · ${esc(m.kindLabel)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>
+            <div>✅ <b>${esc(m.flat)}</b> · ${esc(m.name || '')}</div><div class="muted" style="font-size:13px">${esc(m.plate)} · ${esc(m.kindLabel)}${m.desc ? ' · ' + esc(m.desc) : ''}</div>${m.relation ? `<div style="font-size:13px">🤝 <b>${esc(m.relation)}</b> of this flat (not the resident's own vehicle)</div>` : ''}
             ${r.how !== 'exact' ? '<div class="hint">A close match - please check the number.</div>' : ''}
             <button class="btn small" data-vmove="${esc(m.id)}" style="margin-top:6px">📣 Ask the owner to move it</button></div>`).join('') + where
           : `<div style="margin-top:6px">⚠️ This vehicle is <b>not in the JRT list</b>.<br>It may belong to a guest or someone from outside.</div>${where}`}
@@ -790,6 +794,7 @@
     const vEditFill = id => {
       const v = (d.all || []).concat(d.mine || []).find(x => x.id === id); if (!v) return;
       vEdit = v.id; $('#vaP').value = v.plate; $('#vaK').value = v.kind; $('#vaD').value = v.desc;
+      if ($('#vaR')) { $('#vaR').value = v.relation || ''; $('#vaRs').value = ''; }
       if ($('#vaF')) { if (![...$('#vaF').options].some(o => o.value === v.flat)) $('#vaF').add(new Option(v.flat, v.flat)); $('#vaF').value = v.flat; }
       const det = $('#vaP').closest('details'); det.open = true; det.querySelector('summary b').textContent = '✏️ Edit ' + v.plate + ' (' + v.flat + ')';
       $('#vaSave').textContent = 'Save changes'; $('#vaCancel').hidden = false; det.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -801,7 +806,7 @@
       const s = st.find(x => x.tower === t); if (!s) { allBox.innerHTML = ''; return; }
       vAllT = t; view.dataset.tower = t;                         // the whole page: Tower 1 blue, Tower 2 green - as Admin > Members
       const by = {}; d.all.forEach(v => { (by[v.flat] = by[v.flat] || []).push(v); });
-      const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [] }, r)).map(r => Object.assign(r, { st: r.v.length ? 'reg' : 'miss' }));
+      const rows = s.rows.map(r => Object.assign({ v: by[r.flat] || [] }, r)).map(r => Object.assign(r, { st: r.v.some(v => !v.relation) ? 'reg' : 'miss' }));   // a friend's vehicle does not register the flat
       const n = k => rows.filter(r => r.st === k).length;
       const f = [['all', 'All', rows.length], ['reg', 'Registered', n('reg')], ['miss', 'Not registered', n('miss')]].filter(x => x[0] === 'all' || x[2]);
       if (!f.some(x => x[0] === vAllF)) vAllF = 'all';
@@ -811,16 +816,16 @@
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members vtab">
-          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th>Model</th><th></th></tr></thead>
+          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th>Model</th><th>🤝 Friend / relative</th><th></th></tr></thead>
           ${shown.map(r => {                                    // one <tbody> per flat: a row per vehicle, flat + name span them
-            const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc).join(' ')).toLowerCase());
+            const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc + ' ' + (v.relation || '')).join(' ')).toLowerCase());
             const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
-            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="4"><span class="muted">⏳ Not registered</span></td></tr></tbody>`;
+            if (!r.v.length) return `<tbody data-q="${q}"><tr>${fc(1)}<td colspan="5"><span class="muted">⏳ Not registered</span></td></tr></tbody>`;
             return `<tbody data-q="${q}">` + r.v.map((v, k) => `<tr>${k ? '' : fc(r.v.length)}<td style="white-space:nowrap"><b>${esc(v.plate)}</b></td>
-              <td>${esc(v.kindLabel.replace(' / scooter', ''))}</td><td>${esc(v.desc || '–')}</td>
+              <td>${esc(v.kindLabel.replace(' / scooter', ''))}</td><td>${esc(v.desc || '–')}</td><td>${v.relation ? '🤝 ' + esc(v.relation) : ''}</td>
               <td style="white-space:nowrap"><button class="linkbtn" data-ted="${esc(v.id)}" title="Edit" style="padding:0 6px">✏️</button><button class="linkbtn" data-trm="${esc(v.id)}" title="Remove" style="padding:0 6px">✕</button></td></tr>`).join('') + '</tbody>';
           }).join('')}
-        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
+        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat, friend / relative) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
       if ($('#vRemind')) $('#vRemind').onclick = async () => {
@@ -848,9 +853,11 @@
       };
     }
     if ($('#vaCancel')) $('#vaCancel').onclick = () => openVehicles(guard);
+    if ($('#vaRs')) $('#vaRs').onchange = e => { if (e.target.value) { $('#vaR').value = e.target.value; $('#vaR').focus(); } };   // the pick fills the text
     if ($('#vaSave')) $('#vaSave').onclick = async () => {
       const b = $('#vaSave'); b.disabled = true;
-      try { await api('vehicleSave', { id: vEdit, plate: $('#vaP').value, kind: $('#vaK').value, desc: $('#vaD').value, flat: $('#vaF') ? $('#vaF').value : '' });
+      const rel = $('#vaR') ? { relation: $('#vaR').value } : {};        // 🤝 admins only
+      try { await api('vehicleSave', Object.assign({ id: vEdit, plate: $('#vaP').value, kind: $('#vaK').value, desc: $('#vaD').value, flat: $('#vaF') ? $('#vaF').value : '' }, rel));
         toast('Saved ✅'); openVehicles(guard); }
       catch (e) { $('#vaErr').textContent = e.message; b.disabled = false; }
     };
