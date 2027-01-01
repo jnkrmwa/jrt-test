@@ -438,7 +438,8 @@
     box.dataset.done = '1';
     box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
       <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(box.dataset.upinote)}<br>
-      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).</div>`;
+      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's)<br>
+      <b>or</b> take a <b>screenshot</b> of this QR → open your UPI app → <b>Scan</b> → 🖼️ gallery → pick the screenshot.</div>`;
   }
   let qrLib = null;
   const fillQrs = () => {
