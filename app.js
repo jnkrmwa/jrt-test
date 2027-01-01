@@ -730,7 +730,7 @@
           <label for="vaP">Number</label><input id="vaP" maxlength="14" placeholder="TS 09 AB 1234" style="text-transform:uppercase">
           <label for="vaK">Type</label>${kindSel('vaK')}
           <label for="vaD">Model / colour (optional)</label><input id="vaD" maxlength="80" placeholder="e.g. white Swift / black Activa">
-          ${(d.relations || []).length ? `<label for="vaR">🤝 Friend / relative <span class="muted">(admins only - empty = the flat's own vehicle)</span></label>
+          ${(d.relations || []).length ? `<label for="vaR">🤝 Relation <span class="muted">(admins only - empty = the flat's own vehicle)</span></label>
             <div class="row" style="gap:6px;flex-wrap:nowrap"><select id="vaRs" style="flex:0 0 42%"><option value="">– pick –</option>${d.relations.map(x => `<option>${esc(x)}</option>`).join('')}</select>
             <input id="vaR" maxlength="40" placeholder="e.g. Friend - Ravi" style="flex:1"></div>
             <div class="hint" style="margin-top:2px">Seen only by admins, the association and security - not by the residents; not in the flat's My vehicles.</div>` : ''}
@@ -818,7 +818,7 @@
         <div class="filters">${f.map(x => `<button class="chip ${x[0] === vAllF ? 'on' : ''}" data-vf="${x[0]}">${x[1]} ${x[2]}</button>`).join('')}</div>
         <input id="vAllQ" placeholder="Search flat, name or number" style="margin-bottom:10px">
         <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members vtab">
-          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th>Model</th><th>🤝 Friend / relative</th><th></th></tr></thead>
+          <thead><tr><th class="d">Flat</th><th>Name</th><th>Number</th><th>Type</th><th>Model</th><th>🤝 Relation</th><th></th></tr></thead>
           ${shown.map(r => {                                    // one <tbody> per flat: a row per vehicle, flat + name span them
             const q = esc((r.flat + ' ' + r.name + ' ' + r.v.map(v => v.plate + ' ' + v.plate.replace(/ /g, '') + ' ' + v.kindLabel + ' ' + v.desc + ' ' + (v.relation || '')).join(' ')).toLowerCase());
             const fc = n => `<td class="d" rowspan="${n}"><b>${esc(r.flat.replace(/^T/, ''))}</b></td><td rowspan="${n}">${esc(r.name || '–')}</td>`;
@@ -827,7 +827,7 @@
               <td>${esc(v.kindLabel.replace(' / scooter', ''))}</td><td>${esc(v.desc || '–')}</td><td>${v.relation ? '🤝 ' + esc(v.relation) : ''}</td>
               <td style="white-space:nowrap"><button class="linkbtn" data-ted="${esc(v.id)}" title="Edit" style="padding:0 6px">✏️</button><button class="linkbtn" data-trm="${esc(v.id)}" title="Remove" style="padding:0 6px">✕</button></td></tr>`).join('') + '</tbody>';
           }).join('')}
-        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat, friend / relative) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
+        </table></div><div class="hint" style="padding:6px 4px 0">✏️ edit (number, type, flat, relation) · ✕ remove · add for any flat with ➕ Add vehicle above</div></div>`;
       allBox.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { vAllT = b.dataset.t; renderAll(); });
       allBox.querySelectorAll('[data-vf]').forEach(b => b.onclick = () => { vAllF = b.dataset.vf; renderAll(); });
       if ($('#vRemind')) $('#vRemind').onclick = async () => {
