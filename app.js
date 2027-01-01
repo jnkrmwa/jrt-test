@@ -1363,40 +1363,52 @@
   // flat) with a guessed flat and the UPI id / name to add - tick any number, correct them, Save selected (one call).
   function upiSuggest(m, list, opts) {
     const box = m.querySelector('#uSug');
-    if (!list.length) { box.innerHTML = ''; return; }
+    // one card per payment (key = date|amount|text, then |Type): its flat + a checkbox line per Type (UPI-ID first, Name)
+    const groups = [];
+    list.forEach(x => {
+      const k = String(x.key).split('|').slice(0, 3).join('|');
+      let g = groups.find(y => y.k === k);
+      if (!g) groups.push(g = { k, x, lines: [] });
+      g.lines.push(x);
+    });
+    groups.forEach(g => g.lines.sort((a, b) => (a.type === 'UPI-ID' ? 0 : 1) - (b.type === 'UPI-ID' ? 0 : 1)));
+    if (!groups.length) { box.innerHTML = ''; return; }
+    const line = (y, gi, li) => `<div class="row" data-line="${gi}-${li}" style="gap:6px;margin-top:6px;justify-content:flex-start">
+        <input type="checkbox" data-c style="width:20px;height:20px;flex:none">
+        <select data-t style="width:auto;flex:none">${Object.keys(UPI_HINT).map(t => `<option ${t === y.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <input data-v autocomplete="off" value="${esc(y.value)}" style="flex:1;min-width:0"></div><div class="err" data-e></div>`;
     box.innerHTML = `<hr style="margin:18px 0 10px;border:0;border-top:2px solid #999">
-      <h3 style="margin:0 0 4px">💡 Suggested from recent payments (${list.length})</h3>
-      <div class="hint" style="margin-bottom:8px">Maintenance received, but no flat found. Tick the right ones, correct the flat if needed, then Save selected.</div>
-      ${list.map((x, i) => `<div class="card" data-sug="${i}" style="padding:10px;margin:8px 0">
-        <label class="row" style="justify-content:flex-start;gap:8px;cursor:pointer"><input type="checkbox" data-c style="width:20px;height:20px">
-          <b>${esc(x.date)} · ${rupees(x.amount)}</b></label>
-        <div class="muted" style="font-size:12px;word-break:break-all;margin:4px 0">${esc(x.desc)}</div>
-        ${x.why ? `<div class="muted" style="font-size:12px">🤔 ${esc(x.why)}${x.alt ? ' · or ' + esc(x.alt) + '?' : ''}</div>` : '<div class="muted" style="font-size:12px">🤔 no guess - choose the flat</div>'}
-        <select data-f style="margin-top:6px">${opts(x.flat)}</select>
-        <div class="row" style="gap:6px;margin-top:6px"><select data-t style="width:auto">${Object.keys(UPI_HINT).map(t => `<option ${t === x.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
-          <input data-v autocomplete="off" value="${esc(x.value)}" style="flex:1"></div>
-        <div class="err" data-e></div></div>`).join('')}
+      <h3 style="margin:0 0 4px">💡 Suggested from recent payments (${groups.length})</h3>
+      <div class="hint" style="margin-bottom:8px">Maintenance received, but no flat found. Check the flat, tick the UPI-ID and/or Name to add, then Save selected.</div>
+      ${groups.map((g, gi) => `<div class="card" data-sug="${gi}" style="padding:10px;margin:8px 0">
+        <b>${esc(g.x.date)} · ${rupees(g.x.amount)}</b>
+        <div class="muted" style="font-size:12px;word-break:break-all;margin:4px 0">${esc(g.x.desc)}</div>
+        ${g.x.why ? `<div class="muted" style="font-size:12px">🤔 ${esc(g.x.why)}${g.x.alt ? ' · or ' + esc(g.x.alt) + '?' : ''}</div>` : '<div class="muted" style="font-size:12px">🤔 no guess - choose the flat</div>'}
+        <select data-f style="margin-top:6px">${opts(g.x.flat)}</select>
+        ${g.lines.map((y, li) => line(y, gi, li)).join('')}</div>`).join('')}
       <button class="btn" id="uSaveAll" style="margin-top:6px" disabled>💾 Save selected (0)</button>`;
     const btn = box.querySelector('#uSaveAll');
-    const picked = () => [...box.querySelectorAll('[data-sug]')].filter(c => c.querySelector('[data-c]').checked);
+    const picked = () => [...box.querySelectorAll('[data-line]')].filter(l => l.querySelector('[data-c]').checked);
     const count = () => { const n = picked().length; btn.textContent = `💾 Save selected (${n})`; btn.disabled = !n; };
     box.addEventListener('change', e => { if (e.target.matches('[data-c]')) count(); });
-    box.addEventListener('input', e => {                          // editing a row ticks it
-      const c = e.target.closest('[data-sug]');
-      if (c && !e.target.matches('[data-c]')) { c.querySelector('[data-c]').checked = true; count(); }
+    box.addEventListener('input', e => {                          // editing a line ticks it
+      const l = e.target.closest('[data-line]');
+      if (l && !e.target.matches('[data-c]')) { l.querySelector('[data-c]').checked = true; count(); }
     });
     btn.onclick = async () => {
-      const cards = picked();
-      const items = cards.map(c => ({ flat: c.querySelector('[data-f]').value, type: c.querySelector('[data-t]').value, value: c.querySelector('[data-v]').value }));
+      const lines = picked();
+      const items = lines.map(l => ({ flat: l.closest('[data-sug]').querySelector('[data-f]').value,
+        type: l.querySelector('[data-t]').value, value: l.querySelector('[data-v]').value }));
       btn.disabled = true; btn.textContent = 'Saving…';
       try {
         const r = await api('adminSetupUpi', { items });
         let ok = 0;
         r.results.forEach((x, i) => {
-          const c = cards[i];
-          if (x.ok) { ok++; c.remove(); } else c.querySelector('[data-e]').textContent = '❌ ' + x.error;
+          const l = lines[i], err = l.nextElementSibling;
+          if (x.ok) { ok++; const card = l.closest('[data-sug]'); err.remove(); l.remove(); if (!card.querySelector('[data-line]')) card.remove(); }
+          else err.textContent = '❌ ' + x.error;
         });
-        toast(ok === items.length ? `✅ Saved ${ok} to Setup` : `Saved ${ok} of ${items.length} - see the ❌ rows`);
+        toast(ok === items.length ? `✅ Saved ${ok} to Setup` : `Saved ${ok} of ${items.length} - see the ❌ lines`);
         if (!box.querySelector('[data-sug]')) box.innerHTML = '<div class="hint" style="margin-top:14px">✅ All suggestions saved.</div>';
         else count();
       } catch (e) { toast(e.message); count(); }
