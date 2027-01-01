@@ -418,7 +418,8 @@
       <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'Or pay by UPI ID:' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
-        3️⃣ Note: <b>${esc(note)}</b> · check the name is JANAKIRAMA WELFARE ASSOCIATION before the PIN</div>`;
+        3️⃣ Note: <b>${esc((String(note).match(/\b\d-\d{3}\b/) || ['your flat number'])[0])}</b> (mention flat number)<br>
+        4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>`;
   }
   // amount box: the Pay link follows it (empty or 0 = the UPI app asks for the amount)
   document.addEventListener('input', e => {
