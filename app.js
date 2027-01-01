@@ -439,8 +439,7 @@
     box.dataset.done = '1';
     box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
       <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(box.dataset.upinote)}<br>
-      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).<br>
-      On this phone, use <b>Copy UPI ID</b> and <b>Copy amount</b> above (a screenshot of the QR does not work).</div>`;
+      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).</div>`;
   }
   let qrLib = null;
   const fillQrs = () => {
