@@ -406,6 +406,7 @@
   const showPay = () => UPI_LINK && isPhone();
   const upiLink = (amount, note) => 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) +
     (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(String(note).slice(0, 50));
+  const flatNote = note => (String(note).match(/\b\d-\d{3}\b/) || [String(note).slice(0, 50)])[0];
   function upiPay(amount, note, edit) {
     const box = edit ? `<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-start"><label class="muted">Amount ₹</label>
         <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
@@ -413,7 +414,9 @@
     return `${box}<div class="actions" style="margin-top:12px">
         ${showPay() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
         <button class="btn small ${showPay() ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button>
-        ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}</div>
+        ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}
+        <button class="btn small secondary" data-upiqr="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}">🔳 Show QR</button></div>
+      <div data-qrbox hidden style="text-align:center;margin-top:10px"></div>
       <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>
       <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'Or pay by UPI ID:' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
@@ -427,6 +430,27 @@
     if (!box) return;
     const a = box.closest('.card').querySelector('[data-upiedit]');
     if (a) a.href = upiLink(Math.round(Number(box.value) || 0), a.dataset.upinote);
+    const qb = box.closest('.card').querySelector('[data-qrbox]'), qbtn = box.closest('.card').querySelector('[data-upiqr]');
+    if (qb && !qb.hidden) { qb.hidden = true; if (qbtn) qbtn.textContent = '🔳 Show QR'; }   // amount changed: QR shown again with it
+  });
+  // Show QR (user 2027-01-01: a scanned QR works, the Pay link does not): UPI ID + amount + note (flat number) filled in.
+  // Scan it from another phone, or screenshot it -> UPI app -> Scan -> gallery. Amount = the amount box if the card has one.
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-upiqr]');
+    if (!b) return;
+    const card = b.closest('.card'), box = card && card.querySelector('[data-qrbox]');
+    if (!box) return;
+    if (!box.hidden) { box.hidden = true; b.textContent = '🔳 Show QR'; return; }
+    try { if (typeof qrcode !== 'function') await loadScript('lib/qrcode.js'); } catch (err) { return toast('QR not available - use Copy UPI ID'); }
+    const amtBox = card.querySelector('[data-upiamt]');
+    const amt = Math.round(Number(amtBox ? amtBox.value : b.dataset.upiqr) || 0);
+    const link = 'upi://pay?pa=' + UPI_ID + '&pn=' + encodeURIComponent(UPI_NAME) + (amt > 0 ? '&am=' + amt.toFixed(2) : '') +
+      '&cu=INR&tn=' + encodeURIComponent(b.dataset.upinote);
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:220px;max-width:80%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+      <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(b.dataset.upinote)}<br>
+      Scan with PhonePe / GPay / Paytm from <b>another phone</b>,<br>or take a <b>screenshot</b> → UPI app → Scan → 🖼️ gallery → pick it</div>`;
+    box.hidden = false; b.textContent = '🔳 Hide QR';
   });
   // Copy amount: the amount box if the card has one (part payment), else the amount due - digits only, for pasting
   document.addEventListener('click', async e => {
