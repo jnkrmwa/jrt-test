@@ -1325,7 +1325,7 @@
     const m = document.createElement('div');
     m.className = 'modal';
     const type = Object.keys(UPI_HINT).includes(p.type) ? p.type : 'UPI-ID';
-    m.innerHTML = `<div class="sheet" role="dialog" aria-label="Add UPI info">
+    m.innerHTML = `<div class="sheet" role="dialog" aria-label="Add UPI info" style="max-height:92vh;overflow:auto">
       <div class="row"><h2 style="margin:0">➕ UPI info</h2><button class="linkbtn" data-x aria-label="Close" style="font-size:24px">✕</button></div>
       <div class="hint" style="margin:6px 0 10px">Adds one row to Setup → UPI. The next statement run then finds this flat by itself.</div>
       <label for="uFlat">Flat No</label><select id="uFlat"><option value="">Loading flats…</option></select>
@@ -1334,7 +1334,8 @@
       <label for="uVal" style="margin-top:10px">Value</label><input id="uVal" autocomplete="off" value="${esc(p.value || '')}">
       <div class="hint" id="uHint" style="margin-top:6px"></div>
       <div class="err" id="uErr"></div>
-      <button class="btn" id="uSave" style="margin-top:10px">Save to Setup</button></div>`;
+      <button class="btn" id="uSave" style="margin-top:10px">Save to Setup</button>
+      <div id="uSug"></div></div>`;
     document.body.appendChild(m);
     const close = () => m.remove();
     m.onclick = e => { if (e.target === m) close(); };
@@ -1343,8 +1344,10 @@
     m.querySelector('#uType').onchange = hint; hint();
     const sel = m.querySelector('#uFlat');
     api('adminSetupUpi', { list: 1 }).then(r => {
-      sel.innerHTML = '<option value="">– choose the flat –</option>' + r.flats.map(f =>
-        `<option value="${esc(f.flat)}" ${f.flat === p.flat ? 'selected' : ''}>${esc(f.flat)}${f.name ? ' · ' + esc(f.name) : ''}</option>`).join('');
+      const opts = chosen => '<option value="">– choose the flat –</option>' + r.flats.map(f =>
+        `<option value="${esc(f.flat)}" ${f.flat === chosen ? 'selected' : ''}>${esc(f.flat)}${f.name ? ' · ' + esc(f.name) : ''}</option>`).join('');
+      sel.innerHTML = opts(p.flat);
+      upiSuggest(m, r.suggestions || [], opts);
     }).catch(e => { m.querySelector('#uErr').textContent = e.message; });
     m.querySelector('#uSave').onclick = async () => {
       const b = m.querySelector('#uSave'), err = m.querySelector('#uErr');
@@ -1353,6 +1356,50 @@
         const r = await api('adminSetupUpi', { flat: m.querySelector('#uFlat').value, type: m.querySelector('#uType').value, value: m.querySelector('#uVal').value });
         close(); toast(`✅ Saved: ${r.flat} · ${r.type} ${r.value}`);
       } catch (e) { err.textContent = e.message; b.disabled = false; }
+    };
+  }
+
+  // Suggested from recent payments (user 2027-01-01): the phone's no-flat check (credits of a maintenance amount with no
+  // flat) with a guessed flat and the UPI id / name to add - tick any number, correct them, Save selected (one call).
+  function upiSuggest(m, list, opts) {
+    const box = m.querySelector('#uSug');
+    if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<hr style="margin:18px 0 10px;border:0;border-top:2px solid #999">
+      <h3 style="margin:0 0 4px">💡 Suggested from recent payments (${list.length})</h3>
+      <div class="hint" style="margin-bottom:8px">Maintenance received, but no flat found. Tick the right ones, correct the flat if needed, then Save selected.</div>
+      ${list.map((x, i) => `<div class="card" data-sug="${i}" style="padding:10px;margin:8px 0">
+        <label class="row" style="justify-content:flex-start;gap:8px;cursor:pointer"><input type="checkbox" data-c style="width:20px;height:20px">
+          <b>${esc(x.date)} · ${rupees(x.amount)}</b></label>
+        <div class="muted" style="font-size:12px;word-break:break-all;margin:4px 0">${esc(x.desc)}</div>
+        ${x.why ? `<div class="muted" style="font-size:12px">🤔 ${esc(x.why)}${x.alt ? ' · or ' + esc(x.alt) + '?' : ''}</div>` : '<div class="muted" style="font-size:12px">🤔 no guess - choose the flat</div>'}
+        <select data-f style="margin-top:6px">${opts(x.flat)}</select>
+        <div class="row" style="gap:6px;margin-top:6px"><select data-t style="width:auto">${Object.keys(UPI_HINT).map(t => `<option ${t === x.type ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <input data-v autocomplete="off" value="${esc(x.value)}" style="flex:1"></div>
+        <div class="err" data-e></div></div>`).join('')}
+      <button class="btn" id="uSaveAll" style="margin-top:6px" disabled>💾 Save selected (0)</button>`;
+    const btn = box.querySelector('#uSaveAll');
+    const picked = () => [...box.querySelectorAll('[data-sug]')].filter(c => c.querySelector('[data-c]').checked);
+    const count = () => { const n = picked().length; btn.textContent = `💾 Save selected (${n})`; btn.disabled = !n; };
+    box.addEventListener('change', e => { if (e.target.matches('[data-c]')) count(); });
+    box.addEventListener('input', e => {                          // editing a row ticks it
+      const c = e.target.closest('[data-sug]');
+      if (c && !e.target.matches('[data-c]')) { c.querySelector('[data-c]').checked = true; count(); }
+    });
+    btn.onclick = async () => {
+      const cards = picked();
+      const items = cards.map(c => ({ flat: c.querySelector('[data-f]').value, type: c.querySelector('[data-t]').value, value: c.querySelector('[data-v]').value }));
+      btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const r = await api('adminSetupUpi', { items });
+        let ok = 0;
+        r.results.forEach((x, i) => {
+          const c = cards[i];
+          if (x.ok) { ok++; c.remove(); } else c.querySelector('[data-e]').textContent = '❌ ' + x.error;
+        });
+        toast(ok === items.length ? `✅ Saved ${ok} to Setup` : `Saved ${ok} of ${items.length} - see the ❌ rows`);
+        if (!box.querySelector('[data-sug]')) box.innerHTML = '<div class="hint" style="margin-top:14px">✅ All suggestions saved.</div>';
+        else count();
+      } catch (e) { toast(e.message); count(); }
     };
   }
 
