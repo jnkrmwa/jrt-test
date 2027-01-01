@@ -447,7 +447,7 @@
     const link = 'upi://pay?pa=' + UPI_ID + '&pn=' + encodeURIComponent(UPI_NAME) + (amt > 0 ? '&am=' + amt.toFixed(2) : '') +
       '&cu=INR&tn=' + encodeURIComponent(b.dataset.upinote);
     const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
-    box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:220px;max-width:80%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+    box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
       <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(b.dataset.upinote)}<br>
       Scan with PhonePe / GPay / Paytm from <b>another phone</b>,<br>or take a <b>screenshot</b> → UPI app → Scan → 🖼️ gallery → pick it</div>`;
     box.hidden = false; b.textContent = '🔳 Hide QR';
