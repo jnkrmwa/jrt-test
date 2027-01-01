@@ -796,8 +796,8 @@
       e.target.value = '';
       res.innerHTML = '<div class="spinner" style="margin-top:10px">Reading all number plates… (up to 30 s)</div>';
       try {
-        const p = await shrinkImage(f, 2400, 0.85);                 // bigger: small plates far away stay readable
-        const x = await api('vehicleScan', { photo: { mime: p.mime, data: p.data } });
+        const tiles = await photoTiles(f);                           // whole photo + 4 quarters: small plates stay readable
+        const x = await api('vehicleScan', { photo: tiles[0], parts: tiles.slice(1) });
         if (!x.rows.length) { res.innerHTML = '<div class="err" style="margin-top:10px">No number plate could be read - take the photo a little closer.</div>'; return; }
         res.innerHTML = `<div class="card" style="margin:10px 0 0;border-left:4px solid ${x.unknown ? 'var(--bad)' : 'var(--ok)'}">
           <div><b>${x.rows.length}</b> number${x.rows.length > 1 ? 's' : ''} read · ✅ ${x.registered} JRT · ${x.unknown ? `⚠️ <b>${x.unknown} not registered</b>` : 'all registered'}</div>
@@ -893,6 +893,28 @@
 
   // ---------------------------------------------------------------- add expense
   // photos are shrunk on the phone (max 1600 px, JPEG) before upload: fast on mobile data, small in Drive
+  // 📷 scan: the whole photo (small) + 4 overlapping quarters at full detail (user 2027-01-01: the plates at the back
+  // were too small to read when the whole photo is shrunk). [{mime, data}] - the first is the whole photo.
+  function photoTiles(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const W = img.width, H = img.height, out = [];
+        const cut = (x, y, w, h, max) => {
+          const s = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+          c.width = Math.round(w * s); c.height = Math.round(h * s);
+          c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
+          out.push({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
+        };
+        cut(0, 0, W, H, 1568);
+        const tw = Math.round(W * 0.6), th = Math.round(H * 0.6);                    // 60 % each way = 20 % overlap
+        [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]].forEach(([x, y]) => cut(x, y, tw, th, 1568));
+        URL.revokeObjectURL(url); resolve(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Try a JPG/PNG photo.')); };
+      img.src = url;
+    });
+  }
   function shrinkImage(file, max, q) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file), img = new Image();
