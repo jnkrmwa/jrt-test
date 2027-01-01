@@ -794,7 +794,7 @@
     if ($('#vScan')) $('#vScan').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       e.target.value = '';
-      res.innerHTML = '<div class="spinner" style="margin-top:10px">Reading all number plates… (up to 30 s)</div>';
+      res.innerHTML = '<div class="spinner" style="margin-top:10px">Reading all number plates… (up to 40 s)</div>';
       try {
         const tiles = await photoTiles(f);                           // whole photo + 4 quarters: small plates stay readable
         const x = await api('vehicleScan', { photo: tiles[0], parts: tiles.slice(1) });
@@ -805,7 +805,7 @@
             ${r.matches.length ? `✅ <b>${esc(r.plate)}</b>${r.part ? ' <span class="muted">(last digits)</span>' : ''} · 🏠 <b>${esc(r.matches.map(m => m.flat).join(' / '))}</b> ${esc(r.matches[0].name || '')}
                 <div class="muted" style="font-size:13px">${esc(r.matches[0].kindLabel)}${r.matches[0].desc ? ' · ' + esc(r.matches[0].desc) : ''}${r.matches[0].relation ? ' · 🤝 ' + esc(r.matches[0].relation) : ''}${r.how !== 'exact' ? ' · <b>close match - check the number</b>' : ''}</div>`
               : `⚠️ <b>${esc(r.plate)}</b>${r.part ? ' <span class="muted">(last digits)</span>' : ''} · <b>not in the JRT list</b>`}</div>`).join('')}</div>
-          <div class="hint">A plate that could not be read is not in the list - take a closer photo of those. ${x.by === 'ocr' ? '(read without Claude - less exact)' : ''}</div></div>`;
+          <div class="hint">A plate that could not be read is not in the list - take a closer photo of those. Tip: a sharp photo in good light, the highest camera quality.</div></div>`;
       } catch (x) { res.innerHTML = `<div class="err" style="margin-top:10px">${esc(x.message)}</div>`; }
     };
     $('#vPh').onchange = async e => {
@@ -908,7 +908,7 @@
         };
         cut(0, 0, W, H, 1568);
         const tw = Math.round(W * 0.6), th = Math.round(H * 0.6);                    // 60 % each way = 20 % overlap
-        [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]].forEach(([x, y]) => cut(x, y, tw, th, 1568));
+        [[0, 0], [W - tw, 0], [0, H - th], [W - tw, H - th]].forEach(([x, y]) => cut(x, y, tw, th, 2000));   // high detail
         URL.revokeObjectURL(url); resolve(out);
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Try a JPG/PNG photo.')); };
