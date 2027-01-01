@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPI QR test</title>
+<script src="lib/qrcode.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;margin:16px;max-width:520px;background:#f6f7fb;color:#222}
+.q{background:#fff;border-radius:12px;padding:14px;margin:14px 0;text-align:center}
+.q svg{width:240px;height:240px}
+small{display:block;word-break:break-all;color:#555;margin-top:6px}
+</style></head><body>
+<h3>UPI QR test (₹1)</h3>
+<p><b>Test 1:</b> open this page on one phone (or the PC) and scan with PhonePe on <b>another phone</b>.<br>
+<b>Test 2:</b> screenshot a QR, then PhonePe → Scan → gallery icon → pick the screenshot.<br>
+For each QR tell me: are UPI ID, amount and note filled in? Does the ₹1 go through?</p>
+<div id="list"></div>
+<script>
+const pa = 'janakiramawelfare@sbi', pn = 'Janaki Rama Welfare Association';
+const V = [
+  ['Q1', 'UPI ID + name + amount ₹1 + note 1-106', {pa, pn, am: '1.00', cu: 'INR', tn: '1-106'}],
+  ['Q2', 'UPI ID + name + note 1-106 (no amount)', {pa, pn, cu: 'INR', tn: '1-106'}],
+];
+document.getElementById('list').innerHTML = V.map(([k, t, p]) => {
+  const s = 'upi://pay?' + Object.entries(p).map(([a, b]) => a + '=' + encodeURIComponent(b)).join('&');
+  const qr = qrcode(0, 'M'); qr.addData(s); qr.make();
+  return `<div class="q"><b>${k}. ${t}</b><br>${qr.createSvgTag({cellSize: 6, margin: 4, scalable: true})}<small>${s}</small></div>`;
+}).join('');
+</script>
+</body></html>
