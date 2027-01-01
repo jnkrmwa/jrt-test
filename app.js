@@ -400,6 +400,9 @@
   // pay by UPI: the phone's UPI apps open with payee, amount and a note filled in (association account,
   // same UPI ID as the WhatsApp reminders); Copy works everywhere. edit = amount box (Corpus Fund instalments)
   const UPI_ID = 'janakiramawelfare@sbi', UPI_NAME = 'Janaki Rama Welfare Association';
+  // 2027-01-01: PhonePe fails every upi://pay link to this account ('Account Not Supported', even with only the
+  // UPI ID), while a pasted UPI ID works -> no Pay link; Copy UPI ID + steps. true = bring the link button back.
+  const UPI_LINK = false;
   const upiLink = (amount, note) => 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) +
     (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(String(note).slice(0, 50));
   function upiPay(amount, note, edit) {
@@ -407,9 +410,11 @@
         <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
       <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap Pay.</div>` : '';
     return `${box}<div class="actions" style="margin-top:12px">
-        ${isPhone() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
-        <button class="btn small secondary" data-copyupi>📋 Copy UPI ID</button></div>
-      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>`;
+        ${UPI_LINK && isPhone() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
+        <button class="btn small ${UPI_LINK ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button></div>
+      <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>
+      ${UPI_LINK ? '' : `<div class="muted" style="margin-top:6px;font-size:13px">1️⃣ Tap Copy UPI ID<br>2️⃣ Open PhonePe / GPay / Paytm → Pay to UPI ID → paste<br>
+        3️⃣ Pay ${edit ? 'the amount above' : rupees(amount)} with note: <b>${esc(note)}</b></div>`}`;
   }
   // amount box: the Pay link follows it (empty or 0 = the UPI app asks for the amount)
   document.addEventListener('input', e => {
