@@ -434,7 +434,7 @@
     if (qb && !qb.hidden) { qb.hidden = true; if (qbtn) qbtn.textContent = '🔳 Show QR'; }   // amount changed: QR shown again with it
   });
   // Show QR (user 2027-01-01: a scanned QR works, the Pay link does not): UPI ID + amount + note (flat number) filled in.
-  // Scan it from another phone, or screenshot it -> UPI app -> Scan -> gallery. Amount = the amount box if the card has one.
+  // Scan it from another phone (a screenshot scanned from the gallery fails for this UPI ID). Amount = the amount box if any.
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-upiqr]');
     if (!b) return;
@@ -449,7 +449,8 @@
     const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
     box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
       <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(b.dataset.upinote)}<br>
-      Scan with PhonePe / GPay / Paytm from <b>another phone</b>,<br>or take a <b>screenshot</b> → UPI app → Scan → 🖼️ gallery → pick it</div>`;
+      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).<br>
+      On this phone, use <b>Copy UPI ID</b> and <b>Copy amount</b> (a screenshot of the QR does not work).</div>`;
     box.hidden = false; b.textContent = '🔳 Hide QR';
   });
   // Copy amount: the amount box if the card has one (part payment), else the amount due - digits only, for pasting
