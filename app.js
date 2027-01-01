@@ -1511,7 +1511,9 @@
     const bk = st.bank, signed = n => (n > 0 ? '+' : '−') + rupees(Math.abs(n));
     const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
     view.innerHTML = `
-      <div class="row"><h1>Bank statement</h1><button class="btn small secondary" id="bRefresh">↻ Refresh</button></div>
+      <div class="row"><h1>Bank statement</h1><div class="row" style="gap:6px">${me.isAdmin
+        ? '<button class="btn small" id="bUpiAdd" title="Add a UPI id / name / mobile of a flat to Setup">➕ UPI info</button>' : ''}
+        <button class="btn small secondary" id="bRefresh">↻ Refresh</button></div></div>
       ${ap ? ap.html : ''}
       <div class="card">
         <div class="row"><div><div class="muted">Loaded up to</div>
@@ -1561,6 +1563,7 @@
           <td>${u.pdf && !u.from ? '📄 PDF' : esc(u.from) + ' – ' + esc(u.to)}${u.pdf ? `<div class="sub">${esc(PDF_STATUS[u.pdfStatus] || u.pdfStatus)}</div>` : ''}</td>
           <td class="c">${u.pdf && !u.from ? '' : u.newRows}</td><td class="n">${u.pdf && !u.from ? '' : rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
+    if ($('#bUpiAdd')) $('#bUpiAdd').onclick = () => showUpiAdd({});   // unknown UPI payments are found here (user 2027-01-01)
     $('#bRefresh').onclick = () => show('bank');
     if (ap) bindAutoPay(ap);
     if ($('#bBalSave')) $('#bBalSave').onclick = async () => {
