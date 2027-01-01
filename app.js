@@ -405,13 +405,15 @@
   const UPI_LINK = false;
   const showPay = () => UPI_LINK && isPhone();
   const upiLink = (amount, note) => 'upi://pay?pa=' + encodeURIComponent(UPI_ID) + '&pn=' + encodeURIComponent(UPI_NAME) +
-    (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(String(note).slice(0, 50));
-  const flatNote = note => (String(note).match(/\b\d-\d{3}\b/) || [String(note).slice(0, 50)])[0];
+    (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '') + '&cu=INR&tn=' + encodeURIComponent(flatNote(note));
+  // the UPI note = the flat number WITHOUT the hyphen, '1106' (user 2027-01-01: a '-' in the note may not be allowed);
+  // the phone reads '1106' / '1-106' / 'T1106' in the note as flat 1-106 (jrt_maint note_flat)
+  const flatNote = note => { const m = String(note).match(/\b(\d)-(\d{3})\b/); return m ? m[1] + m[2] : String(note).slice(0, 50); };
   function upiPay(amount, note, edit) {
     const box = edit ? `<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-start"><label class="muted">Amount ₹</label>
         <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
       <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap ${showPay() ? 'Pay' : 'Copy amount'}.</div>` : '';
-    const flat = (String(note).match(/\b\d-\d{3}\b/) || ['your flat number'])[0];
+    const flat = (String(note).match(/\b\d-\d{3}\b/) || [''])[0].replace('-', '');     // '1106': no hyphen in the note
     const or = `<div style="display:flex;align-items:center;gap:10px;margin:16px 0 12px"><hr style="flex:1;border:0;border-top:2px solid #999">
         <b style="font-size:20px">OR</b><hr style="flex:1;border:0;border-top:2px solid #999"></div>`;
     return `${box}<div data-qrbox data-amt="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}" style="text-align:center;margin-top:12px"></div>
@@ -423,7 +425,7 @@
       <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'Or pay by UPI ID:' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
-        3️⃣ Note: <b>${esc(flat)}</b> (mention flat number)<br>
+        3️⃣ Note: ${flat ? `<b>${esc(flat)}</b> (your flat number, no hyphen)` : 'your flat number, no hyphen (e.g. <b>1106</b>)'}<br>
         4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>`;
   }
   // Pay card QR (user 2027-01-01: a scanned QR works, the Pay link does not), shown at once: UPI ID + amount + note
