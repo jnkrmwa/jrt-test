@@ -708,6 +708,8 @@
   const VEH_LOOKUP = true;         // "JRT vehicle?" for everyone (user 2026-12-30; was Tower 1 admins only). On: also VEH_LOOKUP_ON in Vehicles.js
   async function openVehicles(guard) {
     const look = VEH_LOOKUP || (!!me.isAdmin && me.tower === 'T1');   // for now: Tower 1 admins only (user 2026-12-27)
+    // 📷 Check ALL vehicles in a photo (user 2027-01-01, security round): the gate phone, admins, the Association group
+    const canScan = look && (guard || !!me.isAdmin || (me.groups || []).includes('Association'));
     const back = () => (guard ? startGuard() : show('home'));
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
     view.dataset.tower = me.tower;                            // own tower's colour (admins: the tower picked in All vehicles)
@@ -722,6 +724,8 @@
       <div class="card" style="margin-top:10px" ${look ? '' : 'hidden'}>${look && !VEH_LOOKUP ? '<div class="hint" style="margin:0 0 6px">👑 Tower 1 admins only for now - hidden for everyone else until the flats register.</div>' : ''}
         <p class="muted" style="margin:0 0 8px">Take a photo of the <b>number plate</b>, or type the number (the last 4 digits are enough).</p>
         <label class="btn" style="display:block;text-align:center">📷 Photo of the number plate<input type="file" id="vPh" accept="image/*" capture="environment" hidden></label>
+        ${canScan ? `<label class="btn secondary" style="display:block;text-align:center;margin-top:8px">📷 Check ALL vehicles in a photo<input type="file" id="vScan" accept="image/*" capture="environment" hidden></label>
+          <div class="hint" style="margin:2px 0 0">Security round: one photo of the parking - every readable number is checked.</div>` : ''}
         <div class="row" style="gap:6px;margin-top:8px"><input id="vNo" maxlength="14" placeholder="e.g. TS09AB1234 or 1234" style="flex:1;text-transform:uppercase"><button class="btn small" id="vFind">🔍 Find</button></div>
         <div id="vRes"></div></div>
       ${guard ? '' : `${look ? '<h2>' : '<h2 style="margin-top:6px">'}🏠 My vehicles${d.myFlat ? ' · ' + esc(d.myFlat) : ''}</h2><div class="card">
@@ -787,6 +791,23 @@
     };
     $('#vFind').onclick = () => { const n = $('#vNo').value.trim(); if (!n) return toast('Type the number, or take a photo'); find({ plate: n }, $('#vFind')); };
     $('#vNo').onkeydown = e => { if (e.key === 'Enter') $('#vFind').onclick(); };
+    if ($('#vScan')) $('#vScan').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      e.target.value = '';
+      res.innerHTML = '<div class="spinner" style="margin-top:10px">Reading all number plates… (up to 30 s)</div>';
+      try {
+        const p = await shrinkImage(f, 2400, 0.85);                 // bigger: small plates far away stay readable
+        const x = await api('vehicleScan', { photo: { mime: p.mime, data: p.data } });
+        if (!x.rows.length) { res.innerHTML = '<div class="err" style="margin-top:10px">No number plate could be read - take the photo a little closer.</div>'; return; }
+        res.innerHTML = `<div class="card" style="margin:10px 0 0;border-left:4px solid ${x.unknown ? 'var(--bad)' : 'var(--ok)'}">
+          <div><b>${x.rows.length}</b> number${x.rows.length > 1 ? 's' : ''} read · ✅ ${x.registered} JRT · ${x.unknown ? `⚠️ <b>${x.unknown} not registered</b>` : 'all registered'}</div>
+          <div class="list" style="margin-top:6px">${x.rows.map(r => `<div class="item" style="padding:6px 0">
+            ${r.matches.length ? `✅ <b>${esc(r.plate)}</b>${r.part ? ' <span class="muted">(last digits)</span>' : ''} · 🏠 <b>${esc(r.matches.map(m => m.flat).join(' / '))}</b> ${esc(r.matches[0].name || '')}
+                <div class="muted" style="font-size:13px">${esc(r.matches[0].kindLabel)}${r.matches[0].desc ? ' · ' + esc(r.matches[0].desc) : ''}${r.matches[0].relation ? ' · 🤝 ' + esc(r.matches[0].relation) : ''}${r.how !== 'exact' ? ' · <b>close match - check the number</b>' : ''}</div>`
+              : `⚠️ <b>${esc(r.plate)}</b>${r.part ? ' <span class="muted">(last digits)</span>' : ''} · <b>not in the JRT list</b>`}</div>`).join('')}</div>
+          <div class="hint">A plate that could not be read is not in the list - take a closer photo of those. ${x.by === 'ocr' ? '(read without Claude - less exact)' : ''}</div></div>`;
+      } catch (x) { res.innerHTML = `<div class="err" style="margin-top:10px">${esc(x.message)}</div>`; }
+    };
     $('#vPh').onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
       try { const p = await shrinkImage(f); find({ photo: { mime: p.mime, data: p.data } }); } catch (x) { toast(x.message); }
@@ -872,16 +893,16 @@
 
   // ---------------------------------------------------------------- add expense
   // photos are shrunk on the phone (max 1600 px, JPEG) before upload: fast on mobile data, small in Drive
-  function shrinkImage(file) {
+  function shrinkImage(file, max, q) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file), img = new Image();
       img.onload = () => {
-        const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const s = Math.min(1, (max || 1600) / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
-        const d = c.toDataURL('image/jpeg', 0.75);
+        const d = c.toDataURL('image/jpeg', q || 0.75);
         resolve({ mime: 'image/jpeg', data: d.split(',')[1], preview: d });
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Try a JPG/PNG photo.')); };
