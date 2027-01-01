@@ -411,47 +411,53 @@
     const box = edit ? `<div class="row" style="margin-top:10px;gap:8px;justify-content:flex-start"><label class="muted">Amount ₹</label>
         <input type="number" inputmode="numeric" min="1" step="1" value="${Number(amount)}" data-upiamt data-max="${Number(amount)}" style="width:120px"></div>
       <div class="muted" style="font-size:12px">Paying in parts? Change the amount (e.g. 5000) before you tap ${showPay() ? 'Pay' : 'Copy amount'}.</div>` : '';
+    const flat = (String(note).match(/\b\d-\d{3}\b/) || ['your flat number'])[0];
+    const or = `<div style="display:flex;align-items:center;gap:10px;margin:16px 0 12px"><hr style="flex:1;border:0;border-top:2px solid #999">
+        <b style="font-size:20px">OR</b><hr style="flex:1;border:0;border-top:2px solid #999"></div>`;
     return `${box}<div class="actions" style="margin-top:12px">
         ${showPay() ? `<a class="btn small ok" href="${esc(upiLink(amount, note))}" data-upinote="${esc(note)}"${edit ? ' data-upiedit' : ''}>💳 Pay ${edit ? '' : rupees(amount) + ' '}by UPI</a>` : ''}
         <button class="btn small ${showPay() ? 'secondary' : 'ok'}" data-copyupi>📋 Copy UPI ID</button>
-        ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}
-        <button class="btn small secondary" data-upiqr="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}">🔳 Show QR</button></div>
-      <div data-qrbox hidden style="text-align:center;margin-top:10px"></div>
+        ${amount > 0 ? `<button class="btn small secondary" data-copyamt="${Math.round(Number(amount))}">📋 Copy amount</button>` : ''}</div>
       <div class="muted" style="margin-top:4px">UPI ID: <b>${esc(UPI_ID)}</b></div>
       <div class="muted" style="margin-top:6px;font-size:13px">${showPay() ? 'Or pay by UPI ID:' : 'To pay:'}<br>
         1️⃣ Tap <b>Copy UPI ID</b> → open PhonePe / GPay / Paytm → <b>Pay to UPI ID</b> → paste<br>
         2️⃣ Come back, tap <b>Copy amount</b> → paste it as the amount<br>
-        3️⃣ Note: <b>${esc((String(note).match(/\b\d-\d{3}\b/) || ['your flat number'])[0])}</b> (mention flat number)<br>
-        4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>`;
+        3️⃣ Note: <b>${esc(flat)}</b> (mention flat number)<br>
+        4️⃣ Check the name is <b>JANAKIRAMA WELFARE ASSOCIATION</b> before the PIN</div>
+      ${or}
+      <div data-qrbox data-amt="${Math.round(Number(amount) || 0)}" data-upinote="${esc(flatNote(note))}" style="text-align:center"></div>`;
   }
-  // amount box: the Pay link follows it (empty or 0 = the UPI app asks for the amount)
+  // Pay card QR (user 2027-01-01: a scanned QR works, the Pay link does not), shown at once: UPI ID + amount + note
+  // (flat number) filled in. Scan it from another phone (a screenshot scanned from the gallery fails for this UPI ID).
+  // Amount = the amount box if the card has one; redrawn when it changes.
+  function drawQr(box) {
+    const card = box.closest('.card'), amtBox = card && card.querySelector('[data-upiamt]');
+    const amt = Math.round(Number(amtBox ? amtBox.value : box.dataset.amt) || 0);
+    const link = 'upi://pay?pa=' + UPI_ID + '&pn=' + encodeURIComponent(UPI_NAME) + (amt > 0 ? '&am=' + amt.toFixed(2) : '') +
+      '&cu=INR&tn=' + encodeURIComponent(box.dataset.upinote);
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    box.dataset.done = '1';
+    box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+      <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(box.dataset.upinote)}<br>
+      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).<br>
+      On this phone, use <b>Copy UPI ID</b> and <b>Copy amount</b> above (a screenshot of the QR does not work).</div>`;
+  }
+  let qrLib = null;
+  const fillQrs = () => {
+    const todo = document.querySelectorAll('[data-qrbox]:not([data-done])');
+    if (!todo.length) return;
+    if (typeof qrcode === 'function') return todo.forEach(drawQr);
+    qrLib = qrLib || loadScript('lib/qrcode.js').then(fillQrs, () => todo.forEach(b => { b.dataset.done = '1'; b.previousElementSibling && b.previousElementSibling.remove(); }));
+  };
+  new MutationObserver(fillQrs).observe(document.body, { childList: true, subtree: true });
+  // amount box: the Pay link and the QR follow it (empty or 0 = the UPI app asks for the amount)
   document.addEventListener('input', e => {
     const box = e.target.closest('[data-upiamt]');
     if (!box) return;
     const a = box.closest('.card').querySelector('[data-upiedit]');
     if (a) a.href = upiLink(Math.round(Number(box.value) || 0), a.dataset.upinote);
-    const qb = box.closest('.card').querySelector('[data-qrbox]'), qbtn = box.closest('.card').querySelector('[data-upiqr]');
-    if (qb && !qb.hidden) { qb.hidden = true; if (qbtn) qbtn.textContent = '🔳 Show QR'; }   // amount changed: QR shown again with it
-  });
-  // Show QR (user 2027-01-01: a scanned QR works, the Pay link does not): UPI ID + amount + note (flat number) filled in.
-  // Scan it from another phone (a screenshot scanned from the gallery fails for this UPI ID). Amount = the amount box if any.
-  document.addEventListener('click', async e => {
-    const b = e.target.closest('[data-upiqr]');
-    if (!b) return;
-    const card = b.closest('.card'), box = card && card.querySelector('[data-qrbox]');
-    if (!box) return;
-    if (!box.hidden) { box.hidden = true; b.textContent = '🔳 Show QR'; return; }
-    try { if (typeof qrcode !== 'function') await loadScript('lib/qrcode.js'); } catch (err) { return toast('QR not available - use Copy UPI ID'); }
-    const amtBox = card.querySelector('[data-upiamt]');
-    const amt = Math.round(Number(amtBox ? amtBox.value : b.dataset.upiqr) || 0);
-    const link = 'upi://pay?pa=' + UPI_ID + '&pn=' + encodeURIComponent(UPI_NAME) + (amt > 0 ? '&am=' + amt.toFixed(2) : '') +
-      '&cu=INR&tn=' + encodeURIComponent(b.dataset.upinote);
-    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
-    box.innerHTML = `<div style="display:inline-block;background:#fff;padding:10px;border-radius:12px;width:170px;max-width:60%">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-      <div class="muted" style="font-size:13px;margin-top:6px">${amt > 0 ? rupees(amt) + ' · ' : ''}note ${esc(b.dataset.upinote)}<br>
-      Scan with PhonePe / GPay / Paytm from <b>another phone</b> (e.g. a family member's).<br>
-      On this phone, use <b>Copy UPI ID</b> and <b>Copy amount</b> (a screenshot of the QR does not work).</div>`;
-    box.hidden = false; b.textContent = '🔳 Hide QR';
+    const qb = box.closest('.card').querySelector('[data-qrbox]');
+    if (qb && typeof qrcode === 'function') drawQr(qb);
   });
   // Copy amount: the amount box if the card has one (part payment), else the amount due - digits only, for pasting
   document.addEventListener('click', async e => {
