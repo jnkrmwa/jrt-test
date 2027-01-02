@@ -708,8 +708,9 @@
   const VEH_LOOKUP = true;         // "JRT vehicle?" for everyone (user 2026-12-30; was Tower 1 admins only). On: also VEH_LOOKUP_ON in Vehicles.js
   async function openVehicles(guard) {
     const look = VEH_LOOKUP || (!!me.isAdmin && me.tower === 'T1');   // for now: Tower 1 admins only (user 2026-12-27)
-    // 📷 Check ALL vehicles in a photo (user 2027-01-01, security round): the gate phone, admins, the Association group
-    const canScan = look && (guard || !!me.isAdmin || (me.groups || []).includes('Association'));
+    // 📷 Check ALL vehicles in a photo (user 2027-01-01, security round): admins only (user 2027-01-02); the one-plate
+    // look-up above stays for every resident and the gate phone
+    const canScan = look && !guard && !!me.isAdmin;
     const back = () => (guard ? startGuard() : show('home'));
     let d = { mine: [], all: [], canManage: false, kinds: { car: '🚗 Car', bike: '🛵 Bike / scooter', other: '🚙 Other' }, flats: [] };
     view.dataset.tower = me.tower;                            // own tower's colour (admins: the tower picked in All vehicles)
